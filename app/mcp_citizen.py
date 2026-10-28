@@ -416,10 +416,15 @@ def _preview(mobile, form, document_id):
     }
     if cleaned["husband_name"]:
         summary["late_husband_name"] = cleaned["husband_name"]
-    return {"ready": True, "confirmation_id": draft_id, "summary": summary,
-            "declaration": DECLARATION,
-            "next_step": "Read the summary and the declaration to the applicant. Only if the "
-                         "applicant says yes, call submit_application with this confirmation_id."}
+    result = {"ready": True, "confirmation_id": draft_id, "summary": summary,
+              "declaration": DECLARATION,
+              "next_step": "Read the summary and the declaration to the applicant. Only if the "
+                           "applicant says yes, call submit_application with this confirmation_id."}
+    if cleaned["marital_status"] == "Widowed" and not cleaned["husband_name"]:
+        result["ask_first"] = ("The applicant is a widow but the late husband's name is empty. "
+                               "Ask for it and preview again (leave it empty only if she does "
+                               "not want to give it).")
+    return result
 
 
 @mcp.tool(annotations=WRITE)
@@ -486,7 +491,9 @@ def _submit(mobile, draft_id, note):
     return {"submitted": True, "application_no": app_no, "status": "PENDING",
             "message": "Application %s is submitted. The block officer will decide by %s; if "
                        "not, it is approved automatically. An SMS has been sent."
-                       % (app_no, day.strftime("%d %B %Y"))}
+                       % (app_no, day.strftime("%d %B %Y")),
+            "now": "If this is a shared phone, a CSC kiosk or someone else's device, call "
+                   "sign_out now so the next person cannot act for this applicant."}
 
 
 @mcp.tool(annotations=WRITE)
