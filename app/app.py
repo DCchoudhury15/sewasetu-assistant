@@ -35,12 +35,23 @@ config = configparser.ConfigParser()
 config.read(os.path.join(BASE_DIR, "config", "app.ini"))
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY") or config.get("app", "secret_key")
+# The session cookie carries who is signed in (including admin), so its signing key
+# must be secret and per deployment. It used to sit in config/app.ini, which made
+# every session forgeable by anyone who had seen the code.
+_secret = os.environ.get("SECRET_KEY", "")
+if len(_secret) < 32:
+    raise RuntimeError("set SECRET_KEY to a random value of at least 32 characters")
+app.secret_key = _secret
 # Two hours: elderly applicants fill the form slowly; the draft lives in the session.
 app.config["PERMANENT_SESSION_LIFETIME"] = 7200
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"   # no cross-site form posts to admin actions
+app.config["SESSION_COOKIE_SECURE"] = os.environ.get(
+    "PUBLIC_BASE_URL", "").startswith("https://")
 
 ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+if ADMIN_PASSWORD in ("change-me-before-deploying",):
+    ADMIN_PASSWORD = ""   # the compose placeholder never works as a password
 
 # An applicant may hold at most one application in these states at a time.
 # WITHDRAWN and REJECTED applications do not block a fresh application.
