@@ -11,6 +11,7 @@ import os
 import io
 import re
 import random
+import uuid
 import hashlib
 import configparser
 from datetime import datetime, date, timedelta
@@ -248,6 +249,40 @@ def create_application(cur, mobile, cleaned, channel="portal", note=""):
     return new_id, app_no
 
 
+# Age proof: what a document must be, checked the same way for every channel.
+MAX_DOC_BYTES = 5 * 1024 * 1024
+DOC_SIGNATURES = {               # extension -> how the file must start
+    "pdf": (b"%PDF",),
+    "png": (b"\x89PNG\r\n\x1a\n",),
+    "jpg": (b"\xff\xd8\xff",),
+    "jpeg": (b"\xff\xd8\xff",),
+}
+
+
+def store_age_proof(mobile, filename, content):
+    """Check and save an age-proof document. Returns (error, path); one is None.
+
+    The stored name is made by the portal, never taken from the upload, so a
+    name like '../../app/app.py' cannot write outside the upload folder and a
+    second upload never overwrites someone else's file.
+    """
+    ext = (filename or "").lower().rsplit(".", 1)[-1]
+    if ext not in DOC_SIGNATURES:
+        return "Please upload a JPG, PNG or PDF file.", None
+    if not content:
+        return "The file is empty. Please upload the document again.", None
+    if len(content) > MAX_DOC_BYTES:
+        return "File is larger than 5 MB. Please upload a smaller file.", None
+    if not content.startswith(DOC_SIGNATURES[ext]):
+        return "This file is not a real %s. Please upload a photo or PDF of the document." \
+            % ext.upper(), None
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    path = os.path.join(UPLOAD_DIR, "%s_%s.%s" % (mobile, uuid.uuid4().hex, ext))
+    with open(path, "wb") as out:
+        out.write(content)
+    return None, path
+
+
 # ---------------------------------------------------------------------------
 # Public pages
 # ---------------------------------------------------------------------------
@@ -373,18 +408,10 @@ def upload():
         if f is None or f.filename == "":
             flash("Please choose a file to upload (JPG, PNG or PDF, up to 5 MB).")
             return render_template("upload.html")
-        filename = f.filename.lower()
-        content = f.read()
-        if not filename.rsplit(".", 1)[-1] in ("pdf", "jpg", "jpeg", "png"):
-            flash("Please upload a JPG, PNG or PDF file.")
+        error, path = store_age_proof(session["verified_mobile"], f.filename, f.read())
+        if error:
+            flash(error)
             return render_template("upload.html")
-        if len(content) > 5 * 1024 * 1024:
-            flash("File is larger than 5 MB. Please upload a smaller file.")
-            return render_template("upload.html")
-        os.makedirs(UPLOAD_DIR, exist_ok=True)
-        path = os.path.join(UPLOAD_DIR, "%s_%s" % (session["verified_mobile"], filename))
-        with open(path, "wb") as out:
-            out.write(content)
         session["doc_path"] = path
         return redirect(url_for("declaration"))
     return render_template("upload.html")
