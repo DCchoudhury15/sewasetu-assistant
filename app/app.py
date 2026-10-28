@@ -196,23 +196,46 @@ def active_application(cur, mobile):
     return cur.fetchone()
 
 
-def create_application(cur, mobile, cleaned):
+class ActiveApplicationExists(Exception):
+    """The mobile already holds a live application; carries (id, application_no, status)."""
+
+    def __init__(self, existing):
+        super().__init__("application %s (%s) already exists for this mobile number"
+                         % (existing[1], existing[2]))
+        self.existing = existing
+
+
+def create_application(cur, mobile, cleaned, channel="portal", note=""):
     """Insert a validated application; ensure the status-portal account exists.
 
-    The caller commits. Returns (id, application_no).
+    Checks and inserts under a per-mobile lock, so two submissions for the same
+    mobile cannot both pass the one-live-application rule. Raises
+    ActiveApplicationExists if the mobile already has one. The caller commits.
+    Returns (id, application_no).
     """
-    app_no = new_application_no()
+    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (mobile,))
+    existing = active_application(cur, mobile)
+    if existing:
+        raise ActiveApplicationExists(existing)
+
+    for _ in range(20):
+        app_no = new_application_no()
+        cur.execute("SELECT 1 FROM applications WHERE application_no = %s", (app_no,))
+        if not cur.fetchone():
+            break
+    else:
+        raise RuntimeError("could not find a free application number")
     cur.execute(
         """INSERT INTO applications
            (application_no, applicant_name, mobile, dob, gender, marital_status,
             husband_name, husband_employer, village, block, bank_account, ifsc,
-            doc_path, status, submitted_at)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'PENDING',%s)
+            doc_path, status, submitted_at, channel)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'PENDING',%s,%s)
            RETURNING id""",
         (app_no, cleaned["applicant_name"], mobile, cleaned["dob"], cleaned["gender"],
          cleaned["marital_status"], cleaned["husband_name"], cleaned["husband_employer"],
          cleaned["village"], cleaned["block"], cleaned["bank_account"], cleaned["ifsc"],
-         cleaned["doc_path"], now_ist()))
+         cleaned["doc_path"], now_ist(), channel))
     new_id = cur.fetchone()[0]
 
     # status portal account; password is DOB as DDMMYYYY per dept. circular
@@ -221,7 +244,7 @@ def create_application(cur, mobile, cleaned):
     if cur.fetchone()[0] == 0:
         cur.execute("INSERT INTO portal_users (mobile, password_hash) VALUES (%s,%s)",
                     (mobile, hash_password(portal_pass)))
-    write_audit(cur, new_id, "SUBMIT", "applicant:%s" % mobile)
+    write_audit(cur, new_id, "SUBMIT", "applicant:%s" % mobile, note)
     return new_id, app_no
 
 
@@ -391,17 +414,17 @@ def handle_submission():
 
     conn = get_db()
     cur = conn.cursor()
-    existing = active_application(cur, mobile)
-    if existing:
-        cur.close(); conn.close()
+    try:
+        new_id, app_no = create_application(cur, mobile, cleaned)
+        conn.commit()
+    except ActiveApplicationExists as e:
+        conn.rollback()
         flash("Application %s (%s) already exists for this mobile number. A pending "
               "application can be withdrawn from the status portal if you need to "
-              "apply afresh." % (existing[1], existing[2]))
+              "apply afresh." % (e.existing[1], e.existing[2]))
         return redirect(url_for("index"))
-
-    new_id, app_no = create_application(cur, mobile, cleaned)
-    conn.commit()
-    cur.close(); conn.close()
+    finally:
+        cur.close(); conn.close()
 
     session.pop("form_data", None)
     session.pop("doc_path", None)
