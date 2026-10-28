@@ -358,33 +358,22 @@ def login():
         if role == "citizen":
             if request.form.get("otp"):
                 mobile = req["pending_mobile"] or ""
-                code = request.form.get("otp", "").strip()
-                conn = portal.get_db()
-                cur = conn.cursor()
-                cur.execute("SELECT code, created_at FROM otps WHERE mobile = %s ORDER BY id DESC LIMIT 1",
-                            (mobile,))
-                row = cur.fetchone()
-                cur.close(); conn.close()
-                if row and secrets.compare_digest(row[0], code) and \
-                        (portal.now_ist() - row[1]).total_seconds() <= portal.OTP_VALIDITY_SECONDS:
+                ok, message = portal.check_otp(mobile, request.form.get("otp", ""))
+                if ok:
                     _update_request(rid, subject="citizen:" + mobile)
                     return redirect(url_for("oauth.consent", rid=rid))
-                flash("Invalid or expired OTP.")
+                flash(message)
             else:
                 mobile = request.form.get("mobile", "").strip()
-                if len(mobile) != 10 or not mobile.isdigit():
+                if not portal.valid_mobile(mobile):
                     flash("Please enter a valid 10-digit mobile number.")
                 else:
-                    code = "%06d" % secrets.randbelow(1000000)
-                    conn = portal.get_db()
-                    cur = conn.cursor()
-                    cur.execute("INSERT INTO otps (mobile, code, created_at) VALUES (%s, %s, %s)",
-                                (mobile, code, portal.now_ist()))
-                    conn.commit()
-                    cur.close(); conn.close()
-                    portal.send_sms(mobile, "Your Sewa Setu OTP is %s. Valid for 5 minutes." % code)
-                    _update_request(rid, pending_mobile=mobile)
-                    req["pending_mobile"] = mobile
+                    error = portal.issue_otp(mobile)
+                    if error:
+                        flash(error)
+                    else:
+                        _update_request(rid, pending_mobile=mobile)
+                        req["pending_mobile"] = mobile
         else:
             if (portal.ADMIN_PASSWORD and request.form.get("username") == portal.ADMIN_USERNAME and
                     request.form.get("password") == portal.ADMIN_PASSWORD):

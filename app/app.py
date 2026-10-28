@@ -11,6 +11,7 @@ import os
 import io
 import re
 import random
+import secrets
 import uuid
 import hashlib
 import configparser
@@ -108,6 +109,69 @@ def send_sms(mobile, text):
                       json={"to": mobile, "text": text}, timeout=5)
     except Exception as e:
         app.logger.error("sms gateway error: %s" % e)
+
+
+# One-time passwords: the same rules for the web form and for signing in an assistant.
+OTP_MAX_TRIES = 5            # wrong guesses before the code stops working
+OTP_SENDS_PER_WINDOW = 5     # codes per mobile per window
+OTP_SEND_WINDOW_SECONDS = 15 * 60
+
+
+def valid_mobile(mobile):
+    """A 10-digit Indian mobile number (starts with 6, 7, 8 or 9)."""
+    return bool(re.fullmatch(r"[6-9]\d{9}", mobile or ""))
+
+
+def issue_otp(mobile):
+    """Create and send a new OTP. Returns an error message, or None when sent."""
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT count(*) FROM otps WHERE mobile = %s AND created_at > %s",
+                (mobile, now_ist() - timedelta(seconds=OTP_SEND_WINDOW_SECONDS)))
+    if cur.fetchone()[0] >= OTP_SENDS_PER_WINDOW:
+        cur.close(); conn.close()
+        return ("Too many OTPs were sent to this number. Please wait 15 minutes "
+                "and try again.")
+    code = "%06d" % secrets.randbelow(1000000)
+    cur.execute("INSERT INTO otps (mobile, code, created_at) VALUES (%s, %s, %s)",
+                (mobile, code, now_ist()))
+    conn.commit()
+    cur.close(); conn.close()
+    send_sms(mobile, "Your Sewa Setu OTP is %s. Valid for 5 minutes. Do not share it "
+                     "with anyone." % code)
+    return None
+
+
+def check_otp(mobile, code):
+    """Check the latest OTP for a mobile. Returns (ok, message).
+
+    A code works once, for OTP_VALIDITY_SECONDS, and stops working after
+    OTP_MAX_TRIES wrong guesses, so it cannot be guessed by trying many codes.
+    """
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id, code, created_at, attempts, used_at FROM otps "
+                "WHERE mobile = %s ORDER BY id DESC LIMIT 1 FOR UPDATE", (mobile,))
+    row = cur.fetchone()
+    try:
+        if not row or row[4] is not None:
+            return False, "Please request a new OTP."
+        otp_id, real, created, attempts, _ = row
+        if attempts >= OTP_MAX_TRIES:
+            return False, "Too many wrong tries. Please request a new OTP."
+        if (now_ist() - created).total_seconds() > OTP_VALIDITY_SECONDS:
+            app.logger.warning("otp expired mobile=%s" % mobile)
+            return False, "OTP expired. Please request a new OTP."
+        if not secrets.compare_digest(real, (code or "").strip()):
+            cur.execute("UPDATE otps SET attempts = attempts + 1 WHERE id = %s", (otp_id,))
+            left = OTP_MAX_TRIES - attempts - 1
+            return False, ("Invalid OTP. %d tries left." % left if left
+                           else "Too many wrong tries. Please request a new OTP.")
+        cur.execute("UPDATE otps SET used_at = %s WHERE id = %s", (now_ist(), otp_id))
+        return True, ""
+    finally:
+        conn.commit()
+        cur.close(); conn.close()
 
 
 def deadline_remaining():
@@ -331,17 +395,13 @@ def apply():
         if not captcha_ok:
             flash("Security check answer is incorrect. Please try again.")
             return render_template("apply.html", captcha_q=make_captcha())
-        if len(mobile) != 10 or not mobile.isdigit():
+        if not valid_mobile(mobile):
             flash("Please enter a valid 10-digit mobile number.")
             return render_template("apply.html", captcha_q=make_captcha())
-        code = str(random.randint(100000, 999999))
-        conn = get_db()
-        cur = conn.cursor()
-        cur.execute("INSERT INTO otps (mobile, code, created_at) VALUES (%s, %s, %s)",
-                    (mobile, code, now_ist()))
-        conn.commit()
-        cur.close(); conn.close()
-        send_sms(mobile, "Your Sewa Setu OTP is %s. Valid for 5 minutes." % code)
+        error = issue_otp(mobile)
+        if error:
+            flash(error)
+            return render_template("apply.html", captcha_q=make_captcha())
         session.permanent = True
         session["apply_mobile"] = mobile
         return redirect(url_for("verify"))
@@ -360,22 +420,13 @@ def verify():
     if not mobile:
         return redirect(url_for("apply"))
     if request.method == "POST":
-        code = request.form.get("otp", "").strip()
-        conn = get_db()
-        cur = conn.cursor()
-        cur.execute("SELECT code, created_at FROM otps WHERE mobile = %s "
-                    "ORDER BY id DESC LIMIT 1", (mobile,))
-        row = cur.fetchone()
-        cur.close(); conn.close()
-        if row and row[0] == code:
-            age = (now_ist() - row[1]).total_seconds()
-            if age > OTP_VALIDITY_SECONDS:
-                app.logger.warning("otp expired mobile=%s age=%ds" % (mobile, int(age)))
-                flash("OTP expired. Please request a new OTP.")
-                return redirect(url_for("apply"))
+        ok, message = check_otp(mobile, request.form.get("otp", ""))
+        if ok:
             session["verified_mobile"] = mobile
             return redirect(url_for("form_step", step=1))
-        flash("Invalid OTP.")
+        flash(message)
+        if "new OTP" in message:
+            return redirect(url_for("apply"))
     return render_template("verify.html", mobile=mobile)
 
 
