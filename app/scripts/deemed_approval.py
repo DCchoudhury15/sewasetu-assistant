@@ -49,18 +49,18 @@ def main():
         """UPDATE applications
            SET status = 'DEEMED_APPROVED', decided_at = %s, decided_by = 'RTPS-AUTO'
            WHERE status = 'PENDING' AND submitted_at < %s
-           RETURNING application_no, mobile""",
+           RETURNING id, application_no, mobile""",
         (now_ist(), cutoff))
     rows = cur.fetchall()
-    cur.execute("SELECT id FROM applications WHERE status = 'DEEMED_APPROVED' "
-                "AND decided_by = 'RTPS-AUTO' AND decided_at >= %s",
-                (now_ist() - timedelta(minutes=1),))
-    for (app_id,) in cur.fetchall():
+    # Audit exactly the rows this run approved. (It used to re-select "deemed in
+    # the last minute", which logged a row twice when the job ran twice in a minute,
+    # e.g. the startup run followed by a retry.)
+    for app_id, _, _ in rows:
         cur.execute("INSERT INTO audit_log (application_id, action, actor, note, at) "
                     "VALUES (%s, 'DEEMED_APPROVED', 'system:rtps-cron', "
                     "'not processed within SLA', %s)", (app_id, now_ist()))
     conn.commit()
-    for app_no, mobile in rows:
+    for _, app_no, mobile in rows:
         try:
             requests.post(SMS_GATEWAY_URL + "/api/send", json={
                 "to": mobile,
