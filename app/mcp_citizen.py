@@ -347,6 +347,13 @@ def _preview(mobile, form, document_id):
     if existing:
         errors.append("this mobile number already has application %s (%s); one live "
                       "application per mobile" % (existing[1], STATUS_WORDS.get(existing[2])))
+    elif cleaned["dob"]:
+        same = portal.active_application_for_person(cur, cleaned["applicant_name"], cleaned["dob"])
+        if same:
+            errors.append("%s born %s already has application %s (%s), made with another "
+                          "mobile number; one person can hold one pension"
+                          % (cleaned["applicant_name"], cleaned["dob"].strftime("%d/%m/%Y"),
+                             same[1], STATUS_WORDS.get(same[2])))
     if errors:
         cur.close(); conn.close()
         return {"ready": False, "problems": errors,
@@ -427,8 +434,7 @@ def _submit(mobile, draft_id, note):
                                                    note=note)
     except portal.ActiveApplicationExists as e:
         conn.rollback(); cur.close(); conn.close()
-        return {"submitted": False, "message": "This mobile number already has application %s "
-                "(%s)." % (e.existing[1], STATUS_WORDS.get(e.existing[2]))}
+        return {"submitted": False, "message": "Not submitted: %s." % e}
     cur.execute("UPDATE assistant_drafts SET application_id = %s WHERE id = %s", (app_id, draft_id))
     conn.commit()
     cur.execute("SELECT submitted_at FROM applications WHERE id = %s", (app_id,))

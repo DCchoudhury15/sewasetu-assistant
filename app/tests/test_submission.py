@@ -61,6 +61,13 @@ class OneLiveApplicationPerMobile(unittest.TestCase):
                         "VALUES (%s, '5000000003', 'WITHDRAWN')", (taken,))
         conn.rollback(); cur.close(); conn.close()
 
+    def test_same_person_from_another_mobile_is_refused(self):
+        results = []
+        self.submit("5000000005", results)
+        self.submit("5000000006", results)
+        self.assertEqual(results[0][0], "ok")
+        self.assertEqual(results[1][0], "exists")
+
     def test_withdrawn_application_does_not_block(self):
         results = []
         self.submit("5000000004", results)

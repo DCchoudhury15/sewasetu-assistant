@@ -23,6 +23,7 @@ services:
     depends_on:
       - app
       - mcp-citizen
+      - mcp-officer
     restart: unless-stopped
 
   app:
@@ -59,6 +60,22 @@ services:
     environment:
       <<: *portal-env
       # blocks where applying through an assistant is open
+      AGENT_PILOT_BLOCKS: ${AGENT_PILOT_BLOCKS:-Sonari,Rajapara,Namti}
+    depends_on:
+      app:
+        condition: service_healthy
+    volumes:
+      - uploads:/var/sewasetu/uploads
+      - applogs:/var/log/sewasetu
+    restart: unless-stopped
+
+  # MCP server for block officers' assistants: /mcp/officer
+  mcp-officer:
+    build: ./app
+    command: ["uvicorn", "mcp_officer:app", "--host", "0.0.0.0", "--port", "8002",
+              "--proxy-headers", "--forwarded-allow-ips", "*"]
+    environment:
+      <<: *portal-env
       AGENT_PILOT_BLOCKS: ${AGENT_PILOT_BLOCKS:-Sonari,Rajapara,Namti}
     depends_on:
       app:

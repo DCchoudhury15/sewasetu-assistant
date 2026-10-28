@@ -305,10 +305,25 @@ def active_application(cur, mobile):
 class ActiveApplicationExists(Exception):
     """The mobile already holds a live application; carries (id, application_no, status)."""
 
-    def __init__(self, existing):
-        super().__init__("application %s (%s) already exists for this mobile number"
-                         % (existing[1], existing[2]))
+    def __init__(self, existing, why="for this mobile number"):
+        super().__init__("application %s (%s) already exists %s" % (existing[1], existing[2], why))
         self.existing = existing
+
+
+class SamePersonExists(ActiveApplicationExists):
+    """The same person (name and date of birth) already has a live application,
+    from another mobile number. One person, one pension."""
+
+    def __init__(self, existing):
+        super().__init__(existing, "for a person with this name and date of birth")
+
+
+def active_application_for_person(cur, name, dob):
+    """A live application for the same name (any case) and date of birth, any mobile."""
+    cur.execute("SELECT id, application_no, status FROM applications "
+                "WHERE lower(applicant_name) = lower(%s) AND dob = %s AND status IN %s "
+                "ORDER BY submitted_at DESC LIMIT 1", (name, dob, ACTIVE_STATUSES))
+    return cur.fetchone()
 
 
 def create_application(cur, mobile, cleaned, channel="portal", note=""):
@@ -320,9 +335,14 @@ def create_application(cur, mobile, cleaned, channel="portal", note=""):
     Returns (id, application_no).
     """
     cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (mobile,))
+    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))",
+                ("person:%s:%s" % (cleaned["applicant_name"].lower(), cleaned["dob"]),))
     existing = active_application(cur, mobile)
     if existing:
         raise ActiveApplicationExists(existing)
+    same_person = active_application_for_person(cur, cleaned["applicant_name"], cleaned["dob"])
+    if same_person:
+        raise SamePersonExists(same_person)
 
     for _ in range(20):
         app_no = new_application_no()
@@ -538,9 +558,8 @@ def handle_submission():
         conn.commit()
     except ActiveApplicationExists as e:
         conn.rollback()
-        flash("Application %s (%s) already exists for this mobile number. A pending "
-              "application can be withdrawn from the status portal if you need to "
-              "apply afresh." % (e.existing[1], e.existing[2]))
+        flash("%s. A pending application can be withdrawn from the status portal if "
+              "you need to apply afresh." % str(e).capitalize())
         return redirect(url_for("index"))
     finally:
         cur.close(); conn.close()
