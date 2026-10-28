@@ -5,7 +5,7 @@
 senior citizens aged 60 years and above who are residents of Purvanchal.</p>
 {% if hours_left is not none %}
 <p><b>Application window closes in approximately {{ hours_left }} hours</b>
-(midnight, 31 October).</p>
+({{ deadline }} IST).</p>
 {% else %}
 <p><b>The application window for this scheme has closed.</b></p>
 {% endif %}
@@ -21,5 +21,7 @@ senior citizens aged 60 years and above who are residents of Purvanchal.</p>
   <li>Upload your age proof document (JPG or PDF, maximum 5 MB).</li>
   <li>Submit the declaration. Note down your Application Number.</li>
 </ol>
+<p><b>New:</b> you can also <a href="/assistant">apply with an AI assistant</a> on your phone,
+for example with the help of a family member or a CSC operator.</p>
 <p class="note">For assistance visit your nearest Block Development Office.</p>
 {% endblock %}

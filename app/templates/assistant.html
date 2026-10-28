@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Apply with an AI assistant</h2>
+<p>You can ask an AI assistant (such as Claude, or any assistant that supports MCP) to apply
+for the Old Age Pension for you or a family member, and to check the status later. It follows
+the same rules as this website and the block office counter.</p>
+<p><b>Open in these blocks:</b> {{ pilot|join(', ') }}. Other blocks apply on this website or at
+the block office.</p>
+
+<h3>For a family member or CSC operator</h3>
+<ol>
+  <li>Add Sewa Setu to the assistant as a connector (MCP server) with this address:<br>
+    <code style="background:#f4f4f4;padding:4px 8px;display:inline-block;margin:6px 0">{{ base }}/mcp/citizen</code></li>
+  <li>The assistant opens the Sewa Setu sign-in page. Enter the applicant's mobile number and
+    the OTP sent to it, then press Allow. The assistant never sees the OTP.</li>
+  <li>Tell the assistant what you need, in your own words and language.</li>
+  <li>Keep ready: date of birth as on the age proof, village, bank account number and IFSC
+    (from the passbook), and a photo of the age proof (Aadhaar, voter card or birth
+    certificate).</li>
+  <li>The assistant reads the details and the declaration back. The applicant must say yes
+    herself before it submits.</li>
+  <li>On a shared phone or kiosk, ask the assistant to <b>sign out</b> at the end.</li>
+</ol>
+<p class="note">One live application per mobile number. Every application appears on the status
+page and with the block officer, whichever way it was made. You can end an assistant's access
+at any time from <a href="/status">the status page</a> (Connected applications).</p>
+
+<h3>For block officers</h3>
+<p>Officers can connect an assistant at <code>{{ base }}/mcp/officer</code> and sign in with their
+departmental login. It shows the queue, checks a case and records the officer's decision,
+one case at a time, with a reason for every rejection.</p>
+{% endblock %}

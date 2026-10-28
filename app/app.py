@@ -415,7 +415,15 @@ def store_age_proof(mobile, filename, content):
 
 @app.route("/")
 def index():
-    return render_template("index.html", hours_left=deadline_remaining())
+    return render_template("index.html", hours_left=deadline_remaining(),
+                           deadline=SCHEME_DEADLINE.strftime("%d %B %Y, %I:%M %p"))
+
+
+@app.route("/assistant")
+def assistant_help():
+    pilot = os.environ.get("AGENT_PILOT_BLOCKS", "Sonari,Rajapara,Namti").split(",")
+    base = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
+    return render_template("assistant.html", pilot=pilot, base=base)
 
 
 @app.route("/about")

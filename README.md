@@ -8,9 +8,15 @@ follow up, and help a block officer work her queue. An assistant is just another
 counter: it goes through the same rules and the same database as the web form, and
 can do nothing the counter would not.
 
+**Live:** https://sewasetu.172-198-163-70.sslip.io (Azure, India South Central). Citizen
+MCP `https://sewasetu.172-198-163-70.sslip.io/mcp/citizen`, officer MCP
+`https://sewasetu.172-198-163-70.sslip.io/mcp/officer`, evals at
+`/eval-dashboard`, OTPs at `/__gateway/`.
+
 | Address | Who | What |
 |---|---|---|
 | `/` | citizens | the web form, status page (`/status`) |
+| `/assistant` | citizens, CSC operators | how to apply with an AI assistant |
 | `/admin` | officers | dashboard, queue, decisions |
 | `/mcp/citizen` | a citizen's assistant | apply, status, withdraw, sign out |
 | `/mcp/officer` | an officer's assistant | queue, case checks, age proof, decide |
