@@ -78,6 +78,12 @@ def current_officer():
     return officer
 
 
+def channel_words(channel):
+    if channel == "assistant":
+        return "assistant"
+    return "portal or counter"
+
+
 def deadline(submitted_at):
     return submitted_at + timedelta(days=portal.SLA_DAYS)
 
@@ -91,10 +97,12 @@ def days_left(submitted_at):
 # ---------------------------------------------------------------------------
 
 def _queue(officer, block, limit):
-    blocks = officer["blocks"] if not block else [b for b in officer["blocks"] if b == block]
-    if block and not blocks:
-        return {"error": "%s is not one of your blocks in the pilot: %s"
-                         % (block, ", ".join(officer["blocks"]))}
+    blocks = officer["blocks"]
+    if block:
+        if block not in officer["blocks"]:
+            return {"error": "%s is not one of your blocks in the pilot: %s"
+                             % (block, ", ".join(officer["blocks"]))}
+        blocks = [block]
     conn = portal.get_db()
     cur = conn.cursor()
     cur.execute("SELECT count(*) FROM applications WHERE status = 'PENDING' AND block = ANY(%s)",
@@ -106,13 +114,18 @@ def _queue(officer, block, limit):
     cases = []
     for no, name, blk, village, submitted, channel, doc in cur.fetchall():
         left = days_left(submitted)
+        if left < 0:
+            urgency = "overdue: approved automatically tonight"
+        elif left == 0:
+            urgency = "last day"
+        else:
+            urgency = "due in %d days" % left
         cases.append({
             "application_no": no, "applicant_name": name, "block": blk, "village": village,
             "submitted_on": submitted.strftime("%d %b %Y"),
             "days_left": left,
-            "urgency": "overdue: approved automatically tonight" if left < 0 else
-                       "last day" if left == 0 else "due in %d days" % left,
-            "applied_through": "assistant" if channel == "assistant" else "portal or counter",
+            "urgency": urgency,
+            "applied_through": channel_words(channel),
             "age_proof_on_file": bool(doc),
         })
     cur.close(); conn.close()
@@ -144,10 +157,17 @@ def _summary(officer):
         counts = dict(cur.fetchall())
         cur.execute("SELECT submitted_at FROM applications WHERE block = %s AND status = 'PENDING'",
                     (block,))
-        lefts = [days_left(r[0]) for r in cur.fetchall()]
+        overdue = 0
+        due_soon = 0
+        for (submitted,) in cur.fetchall():
+            left = days_left(submitted)
+            if left < 0:
+                overdue += 1
+            elif left <= 3:
+                due_soon += 1
         out[block] = {"pending": counts.get("PENDING", 0),
-                      "overdue": sum(1 for d in lefts if d < 0),
-                      "due_within_3_days": sum(1 for d in lefts if 0 <= d <= 3),
+                      "overdue": overdue,
+                      "due_within_3_days": due_soon,
                       "approved": counts.get("APPROVED", 0),
                       "deemed_approved": counts.get("DEEMED_APPROVED", 0),
                       "rejected": counts.get("REJECTED", 0),
@@ -181,7 +201,8 @@ def _load_case(cur, officer, application_no):
     row = cur.fetchone()
     if not row:
         raise NotAllowed("No application %s." % application_no)
-    case = dict(zip([c.strip() for c in CASE_COLUMNS.split(",")], row))
+    names = [c.strip() for c in CASE_COLUMNS.split(",")]
+    case = dict(zip(names, row))
     if case["block"] not in officer["blocks"]:
         raise NotAllowed("Application %s is in %s block, which is not one of your blocks in the "
                          "pilot." % (case["application_no"], case["block"]))
@@ -199,10 +220,13 @@ def _checks(cur, case):
                        "ok": at_sub >= portal.MIN_AGE,
                        "found": "%d on %s" % (at_sub, submitted.strftime("%d %b %Y"))})
     doc = case["doc_path"]
-    on_file = bool(doc) and os.path.exists(doc)
-    checks.append({"check": "age proof on file", "ok": on_file,
-                   "found": "yes, use view_age_proof to read it" if on_file else
-                            "no document on file" if not doc else "document missing from storage"})
+    if not doc:
+        on_file, found = False, "no document on file"
+    elif not os.path.exists(doc):
+        on_file, found = False, "document missing from storage"
+    else:
+        on_file, found = True, "yes, use view_age_proof to read it"
+    checks.append({"check": "age proof on file", "ok": on_file, "found": found})
     ifsc = case["ifsc"] or ""
     ifsc_problem = ""
     if not ifsc:
@@ -218,24 +242,31 @@ def _checks(cur, case):
                 "WHERE bank_account = %s AND id <> %s AND status IN %s",
                 (case["bank_account"], case["id"], portal.ACTIVE_STATUSES))
     same_account = cur.fetchall()
-    checks.append({"check": "bank account not used by another live pension", "ok": not same_account,
-                   "found": "; ".join("%s (%s, %s, %s)" % r for r in same_account) or "not used elsewhere",
-                   "note": "a husband and wife may share a joint account; ask if unsure"
-                           if same_account else None})
+    account_check = {"check": "bank account not used by another live pension",
+                     "ok": True, "found": "not used elsewhere"}
+    if same_account:
+        uses = ["%s (%s, %s, %s)" % r for r in same_account]
+        account_check["ok"] = False
+        account_check["found"] = "; ".join(uses)
+        account_check["note"] = "a husband and wife may share a joint account; ask if unsure"
+    checks.append(account_check)
     cur.execute("SELECT application_no, status, block FROM applications WHERE "
                 "lower(applicant_name) = lower(%s) AND dob = %s AND id <> %s AND status IN %s",
                 (case["applicant_name"], dob, case["id"], portal.ACTIVE_STATUSES))
     same_person = cur.fetchall()
-    checks.append({"check": "same name and date of birth not already a pensioner",
-                   "ok": not same_person,
-                   "found": "; ".join("%s (%s, %s)" % r for r in same_person) or "no match"})
+    person_check = {"check": "same name and date of birth not already a pensioner",
+                    "ok": True, "found": "no match"}
+    if same_person:
+        person_check["ok"] = False
+        person_check["found"] = "; ".join("%s (%s, %s)" % r for r in same_person)
+    checks.append(person_check)
     if case["status"] in ("APPROVED", "DEEMED_APPROVED") and dob and submitted and \
             portal.age_on(dob, submitted.date()) < portal.MIN_AGE:
         checks.append({"check": "approved while under %d" % portal.MIN_AGE, "ok": False,
                        "found": "this pension was granted before the applicant turned %d; "
                                 "refer to the department (no automatic change is made)"
                                 % portal.MIN_AGE})
-    return [{k: v for k, v in c.items() if v is not None} for c in checks]
+    return checks
 
 
 def _case(officer, application_no):
@@ -246,23 +277,26 @@ def _case(officer, application_no):
         checks = _checks(cur, case)
         cur.execute("SELECT at, action, actor, note FROM audit_log WHERE application_id = %s "
                     "ORDER BY at ASC", (case["id"],))
-        history = [{"when": at.strftime("%d %b %Y %H:%M"), "what": action, "by": actor,
-                    "note": note or ""} for at, action, actor, note in cur.fetchall()]
+        history = []
+        for at, action, actor, note in cur.fetchall():
+            history.append({"when": at.strftime("%d %b %Y %H:%M"), "what": action, "by": actor,
+                            "note": note or ""})
     finally:
         cur.close(); conn.close()
+    dob = case["dob"]
     out = {
         "application_no": case["application_no"], "status": case["status"],
         "status_in_words": STATUS_WORDS.get(case["status"], case["status"]),
         "applicant": {
             "name": case["applicant_name"],
-            "date_of_birth": case["dob"].strftime("%d/%m/%Y") if case["dob"] else None,
-            "age_today": portal.age_on(case["dob"], portal.now_ist().date()) if case["dob"] else None,
+            "date_of_birth": dob.strftime("%d/%m/%Y") if dob else None,
+            "age_today": portal.age_on(dob, portal.now_ist().date()) if dob else None,
             "gender": case["gender"], "marital_status": case["marital_status"],
             "late_husband_name": case["husband_name"] or None,
             "village": case["village"], "block": case["block"], "mobile": case["mobile"],
             "bank_account": case["bank_account"], "ifsc": case["ifsc"]},
         "submitted_on": case["submitted_at"].strftime("%d %b %Y %H:%M") if case["submitted_at"] else None,
-        "applied_through": "assistant" if case["channel"] == "assistant" else "portal or counter",
+        "applied_through": channel_words(case["channel"]),
         "checks": checks,
         "all_checks_ok": all(c["ok"] for c in checks),
         "history": history,
@@ -273,8 +307,10 @@ def _case(officer, application_no):
         out["days_left"] = left
         out["reject_reasons"] = portal.REJECT_REASONS
     else:
-        out["decided"] = "%s by %s" % (case["decided_at"].strftime("%d %b %Y") if case["decided_at"]
-                                       else "-", case["decided_by"] or "-")
+        decided_on = "-"
+        if case["decided_at"]:
+            decided_on = case["decided_at"].strftime("%d %b %Y")
+        out["decided"] = "%s by %s" % (decided_on, case["decided_by"] or "-")
     return out
 
 
@@ -314,10 +350,11 @@ async def view_age_proof(application_no: str) -> list:
         return [TextContent(type="text", text=str(e))]
     if data is None:
         return [TextContent(type="text", text=path)]
-    text = TextContent(type="text", text=(
-        "Age proof for %s: compare with name %s and date of birth %s."
-        % (case["application_no"], case["applicant_name"],
-           case["dob"].strftime("%d/%m/%Y") if case["dob"] else "-")))
+    dob = "-"
+    if case["dob"]:
+        dob = case["dob"].strftime("%d/%m/%Y")
+    text = TextContent(type="text", text="Age proof for %s: compare with name %s and date of "
+                       "birth %s." % (case["application_no"], case["applicant_name"], dob))
     ext = path.rsplit(".", 1)[-1].lower()
     blob = base64.b64encode(data).decode()
     if ext == "pdf":
@@ -375,8 +412,11 @@ async def decide(
         return {"saved": False, "message": str(e)}
     _, claims = caller()
     via = await db(client_name, claims.get("client_id"))
-    return await db(_decide, officer, application_no,
-                    "APPROVED" if decision == "approve" else "REJECTED", reason_code, note, via)
+    if decision == "approve":
+        status = "APPROVED"
+    else:
+        status = "REJECTED"
+    return await db(_decide, officer, application_no, status, reason_code, note, via)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,

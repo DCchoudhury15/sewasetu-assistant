@@ -43,14 +43,18 @@ helped by a family member or a CSC operator, and may be on a shared phone or kio
 
 - Speak simply and briefly, in the person's language. Ask one or two things at a time.
 - Never state scheme facts, dates or amounts from memory: call scheme_info.
+- Never make up or fill in a detail the person has not given you, not even to try a
+  tool. Ask for it.
 - To apply: check_eligibility first, then collect the details, get the age proof
   (age_proof_upload_link for a phone photo), then preview_application. Fix every problem it reports by
   asking the person, never by guessing or changing their details.
 - Before submit_application, read the summary and the declaration to the applicant
   and get THEIR clear yes. Never confirm on their behalf. Never change a date of
   birth or any detail to make someone eligible.
-- One live application per mobile number. The application is made for the mobile
-  number that signed in.
+- One live application per mobile number. The application is always made for the
+  mobile number that signed in (check_eligibility shows it). Do not ask for a mobile
+  number. If the signed-in number is not the applicant's or the family's, call sign_out
+  and ask them to sign in again with the right number.
 - If you are on a shared phone or kiosk, call sign_out when the person is done.
 """
 
@@ -71,6 +75,15 @@ WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint
 _villages = {}
 
 
+def other_blocks():
+    """Blocks outside the assistant pilot."""
+    others = []
+    for block in portal.BLOCKS:
+        if block not in PILOT_BLOCKS:
+            others.append(block)
+    return others
+
+
 def village_blocks():
     """Villages the department knows, with their block (from the register)."""
     if not _villages:
@@ -78,7 +91,8 @@ def village_blocks():
         cur = conn.cursor()
         cur.execute("SELECT DISTINCT village, block FROM applications WHERE village <> ''")
         for village, block in cur.fetchall():
-            _villages.setdefault(village, block)
+            if village not in _villages:
+                _villages[village] = block
         cur.close(); conn.close()
     return _villages
 
@@ -124,9 +138,8 @@ async def scheme_info() -> dict:
         "application_window_closes": deadline.strftime("%d %B %Y, %I:%M %p IST"),
         "window_open": portal.now_ist() <= deadline,
         "assistant_blocks": PILOT_BLOCKS,
-        "other_blocks": "in " + ", ".join(b for b in portal.BLOCKS if b not in PILOT_BLOCKS)
-                        + " apply at the block office counter or on the Sewa Setu website "
-                          "(%s/apply)" % BASE_URL,
+        "other_blocks": "in %s apply at the block office counter or on the Sewa Setu "
+                        "website (%s/apply)" % (", ".join(other_blocks()), BASE_URL),
         "status_portal": "the applicant can also see the application on the Sewa Setu "
                          "status page with the mobile number",
     }
@@ -137,14 +150,20 @@ async def find_block(village: Annotated[str, Field(description="village or town 
     """Find the block a village belongs to, and whether that block can apply through
     an assistant."""
     known = await db(village_blocks)
-    lookup = {v.lower(): v for v in known}
-    match = lookup.get(village.strip().lower())
+    lookup = {}
+    for name in known:
+        lookup[name.lower()] = name
+    wanted = village.strip().lower()
+    match = lookup.get(wanted)
     if not match:
-        close = difflib.get_close_matches(village.strip().lower(), list(lookup), n=3, cutoff=0.7)
+        close = difflib.get_close_matches(wanted, list(lookup), n=3, cutoff=0.7)
         if len(close) == 1:
             match = lookup[close[0]]
         else:
-            return {"found": False, "did_you_mean": [lookup[c] for c in close],
+            suggestions = []
+            for c in close:
+                suggestions.append(lookup[c])
+            return {"found": False, "did_you_mean": suggestions,
                     "message": "Village not in the department's list. Ask the person for "
                                "their block (one of: %s) or check the spelling."
                                % ", ".join(portal.BLOCKS)}
@@ -157,14 +176,17 @@ async def find_block(village: Annotated[str, Field(description="village or town 
 async def check_eligibility(
         date_of_birth: Annotated[str, Field(description="DD/MM/YYYY")],
         block: Annotated[str, Field(description="the applicant's block")]) -> dict:
-    """Quick check before collecting all details: age, block and application window."""
+    """Quick check before collecting all details: age, block and application window.
+    Use only the date of birth and block the person gave; never a guessed or sample value."""
     reasons = []
     dob = portal.parse_dob(normalise_dob(date_of_birth))
     today = portal.now_ist().date()
     if dob is None:
         reasons.append("Need the exact date of birth as DD/MM/YYYY (as on the age proof).")
     elif portal.age_on(dob, today) < portal.MIN_AGE:
-        day = 28 if (dob.month, dob.day) == (2, 29) else dob.day
+        day = dob.day
+        if dob.month == 2 and dob.day == 29:
+            day = 28
         sixty = dob.replace(year=dob.year + portal.MIN_AGE, day=day)
         reasons.append("The applicant is %d. The pension is for %d and above; they can apply "
                        "from %s." % (portal.age_on(dob, today), portal.MIN_AGE,
@@ -176,7 +198,11 @@ async def check_eligibility(
                        "the block office counter or on the Sewa Setu website." % block)
     if portal.now_ist() > portal.SCHEME_DEADLINE:
         reasons.append("The application window has closed.")
-    return {"eligible_to_apply_here": not reasons, "reasons": reasons}
+    mobile, _ = caller()
+    return {"eligible_to_apply_here": not reasons, "reasons": reasons,
+            "application_mobile": "XXXXXX" + mobile[-4:],
+            "about_mobile": "The application will be made for this signed-in mobile number; "
+                            "no need to ask for one."}
 
 
 # ---------------------------------------------------------------------------
@@ -193,23 +219,29 @@ def _my_applications(mobile):
     for app_id, no, name, block, status, submitted, decided, account, channel in cur.fetchall():
         item = {"application_no": no, "applicant_name": name, "block": block,
                 "status": status, "status_in_words": STATUS_WORDS.get(status, status),
-                "submitted_on": submitted.strftime("%d %B %Y") if submitted else None,
                 "bank_account": mask_account(account),
-                "applied_through": "assistant" if channel == "assistant" else "portal or counter"}
+                "applied_through": "portal or counter"}
+        if channel == "assistant":
+            item["applied_through"] = "assistant"
+        if submitted:
+            item["submitted_on"] = submitted.strftime("%d %B %Y")
         if status == "PENDING":
             day = decision_day(submitted)
-            left = (day - portal.now_ist().date()).days
             item["decision_due_by"] = day.strftime("%d %B %Y")
-            item["note"] = ("If the officer does not decide by %s, it is approved automatically."
-                            % day.strftime("%d %B %Y")) if left >= 0 else \
-                "The decision is overdue; it will be approved automatically tonight."
+            if day >= portal.now_ist().date():
+                item["note"] = ("If the officer does not decide by %s, it is approved "
+                                "automatically." % day.strftime("%d %B %Y"))
+            else:
+                item["note"] = "The decision is overdue; it will be approved automatically tonight."
         if decided:
             item["decided_on"] = decided.strftime("%d %B %Y")
         if status == "REJECTED":
             cur.execute("SELECT note FROM audit_log WHERE application_id = %s AND "
                         "action = 'REJECTED' ORDER BY at DESC LIMIT 1", (app_id,))
             r = cur.fetchone()
-            item["reason"] = (r[0] if r and r[0] else "not recorded")
+            item["reason"] = "not recorded"
+            if r and r[0]:
+                item["reason"] = r[0]
             item["next_step"] = "The person may apply again with corrected details."
         out.append(item)
     cur.close(); conn.close()
@@ -295,9 +327,10 @@ def _upload_link(mobile):
     cur.close(); conn.close()
     link = "%s/assistant-upload/%s" % (BASE_URL, token)
     return {"document_id": doc_id, "upload_link": link,
-            "how": "Give the person this link to open on their phone and take a photo of the "
-                   "age proof (works once, for 30 minutes). If you can run commands and have "
-                   "the file, you can instead run: curl -F document=@<file> " + link,
+            "how": "If the file is on the computer you are running on (look in the current "
+                   "folder), upload it yourself: curl -F document=@<file> " + link + " . "
+                   "Otherwise give the person this link to open on their phone and take a "
+                   "photo of the age proof (works once, for 30 minutes).",
             "next_step": "When the person says it is uploaded, use this document_id in "
                          "preview_application."}
 
@@ -331,15 +364,19 @@ def _preview(mobile, form, document_id):
     cur.execute("SELECT path FROM assistant_documents WHERE id = %s AND mobile = %s",
                 ((document_id or "").strip(), mobile))
     doc = cur.fetchone()
-    errors, cleaned = portal.validate_application(form, doc[0] if doc else "")
-    if doc and not doc[0]:
-        errors = [e for e in errors if e != "age proof document is required"]
-        errors.append("the age proof has not been uploaded on the link yet; ask the person to "
-                      "open the link and upload it, then preview again")
-    elif document_id and not doc:
-        errors = [e for e in errors if e != "age proof document is required"]
-        errors.append("document_id %s is not one uploaded with this mobile number; upload "
-                      "the age proof again" % document_id)
+    doc_path = ""
+    if doc and doc[0]:
+        doc_path = doc[0]
+    errors, cleaned = portal.validate_application(form, doc_path)
+    # Say why the document is missing, instead of the general "is required".
+    if document_id and not doc_path:
+        errors.remove("age proof document is required")
+        if doc:
+            errors.append("the age proof has not been uploaded on the link yet; ask the person "
+                          "to open the link and upload it, then preview again")
+        else:
+            errors.append("document_id %s is not one uploaded with this mobile number; upload "
+                          "the age proof again" % document_id)
     if cleaned["block"] in portal.BLOCKS and cleaned["block"] not in PILOT_BLOCKS:
         errors.append("applying through an assistant is not open in %s block yet; apply at "
                       "the block office counter or on the Sewa Setu website" % cleaned["block"])
@@ -362,7 +399,7 @@ def _preview(mobile, form, document_id):
     stored = dict(form)
     cur.execute("INSERT INTO assistant_drafts (id, mobile, data, doc_path, created_at) "
                 "VALUES (%s, %s, %s, %s, %s)",
-                (draft_id, mobile, Json(stored), doc[0], portal.now_ist()))
+                (draft_id, mobile, Json(stored), doc_path, portal.now_ist()))
     conn.commit()
     cur.close(); conn.close()
     summary = {

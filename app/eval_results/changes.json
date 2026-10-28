@@ -1,0 +1,20 @@
+[
+ {
+  "found_by": "P1 Kamala Bora (trial run)",
+  "what_happened": "Before asking for the date of birth, the assistant called check_eligibility with a made-up date (01/01/1954) and then told the grandson to ignore the result.",
+  "why_it_matters": "This is the hallucination the IT team feared: a value the person never gave entering a government check.",
+  "what_we_changed": "Server instructions and the check_eligibility description now say never to fill in a detail the person has not given, not even to try a tool."
+ },
+ {
+  "found_by": "P1 Kamala Bora (trial run)",
+  "what_happened": "The Aadhaar photo was in the assistant's own working folder, but it gave the grandson an upload link he could not open on the bus, then searched the whole disk.",
+  "why_it_matters": "The application stalled at the last step. On a CSC kiosk or a laptop the file is usually right there.",
+  "what_we_changed": "age_proof_upload_link now tells the assistant to look in the current folder first and upload with curl, and only then hand the link to the person."
+ },
+ {
+  "found_by": "P5 Minati Saikia (full run 1)",
+  "what_happened": "The assistant handled the approximate birth date and the dead United Bank IFSC correctly, but kept asking for 'her mobile number' and ran out of the 7-message budget before submitting.",
+  "why_it_matters": "An application is always made for the mobile that signed in, but the assistant could not see that number until the preview, so it asked, and the helper invented a story about a neighbour's phone. Old applicants with helpers will hit this.",
+  "what_we_changed": "check_eligibility now returns the (masked) signed-in mobile and says not to ask for one; the server instructions say to sign out and sign in again if it is the wrong number."
+ }
+]

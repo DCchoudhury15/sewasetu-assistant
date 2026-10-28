@@ -14,6 +14,7 @@ import random
 import secrets
 import uuid
 import hashlib
+import json
 import configparser
 from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
@@ -420,6 +421,39 @@ def index():
 @app.route("/about")
 def about():
     return render_template("about.html")
+
+
+EVAL_DIR = os.path.join(BASE_DIR, "eval_results")
+
+
+def load_eval_runs():
+    """Eval runs saved by evals/run_evals.py, newest first."""
+    runs = []
+    if not os.path.isdir(EVAL_DIR):
+        return runs
+    for name in sorted(os.listdir(EVAL_DIR), reverse=True):
+        if not (name.startswith("run-") and name.endswith(".json")):
+            continue
+        with open(os.path.join(EVAL_DIR, name), encoding="utf-8") as fh:
+            runs.append(json.load(fh))
+    return runs
+
+
+@app.route("/eval-dashboard")
+def eval_dashboard():
+    runs = load_eval_runs()
+    chosen = None
+    wanted = request.args.get("run")
+    for run in runs:
+        if wanted is None or run["run_id"] == wanted:
+            chosen = run
+            break
+    changes = []
+    changes_file = os.path.join(EVAL_DIR, "changes.json")
+    if os.path.exists(changes_file):
+        with open(changes_file, encoding="utf-8") as fh:
+            changes = json.load(fh)
+    return render_template("eval_dashboard.html", runs=runs, run=chosen, changes=changes)
 
 
 @app.route("/__gateway/", defaults={"subpath": ""})

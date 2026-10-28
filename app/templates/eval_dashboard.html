@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sewa Setu Evals</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;margin:0;background:#f0f2f5;color:#222;line-height:1.45}
+.header{background:#0b3d6e;color:#fff;padding:16px 20px}
+.header h1{margin:0;font-size:22px}
+.header .sub{font-size:13px;color:#cfe0f3;margin-top:4px}
+.band{background:#f7931e;height:5px}
+.wrap{max-width:1000px;margin:20px auto;padding:0 16px}
+.box{background:#fff;border:1px solid #d7dbe0;padding:18px 20px;margin-bottom:16px}
+h2{font-size:18px;margin:0 0 10px;color:#0b3d6e}
+h3{font-size:16px;margin:0}
+.muted{color:#666;font-size:13px}
+.big{font-size:34px;font-weight:bold;color:#0b3d6e}
+.row{display:flex;flex-wrap:wrap;gap:18px;align-items:center}
+.pill{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;font-weight:bold}
+.pass{background:#e3f4e8;color:#1b6e35}
+.fail{background:#fdecea;color:#a33}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{border:1px solid #dde;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#f6f7f9}
+.persona{border-left:5px solid #1b6e35}
+.persona.failed{border-left-color:#c0392b}
+.msg{padding:8px 10px;margin:6px 0;white-space:pre-wrap;font-size:13px}
+.person{background:#fff7ea;border:1px solid #f1d9ad}
+.assistant{background:#eef4fb;border:1px solid #c9dbef}
+.step{font-family:monospace;font-size:12px;color:#444;background:#f6f7f9;padding:3px 6px;margin:3px 0;
+white-space:pre-wrap;word-break:break-word}
+details summary{cursor:pointer;color:#0b3d6e;font-weight:bold;margin:8px 0}
+a{color:#0b3d6e}
+.runs a{margin-right:12px}
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>Sewa Setu assistant: evals</h1>
+  <div class="sub">Invented citizens and officers, played through a real MCP client, checked in the portal's database</div>
+</div>
+<div class="band"></div>
+<div class="wrap">
+
+<div class="box">
+  <h2>How these evals work</h2>
+  <p>Each person below was invented before building: who is typing, how they talk, what they
+  know and what they want. A second model plays that person and only gives a fact when asked.
+  The assistant is <b>Claude Code</b> in headless mode on a <b>small model</b> with a limit on
+  turns, connected to our MCP endpoint and signed in through the portal's own OAuth sign-in
+  (OTP for citizens, officer login for officers), the same way an assessor connects.</p>
+  <p>A persona passes only if the <b>portal's database</b> holds what must be true at the end:
+  an application with the right details, no application at all, a decision against the right
+  officer, a sign-in ended. What the assistant says does not count, what the portal records does.</p>
+</div>
+
+{% if not run %}
+<div class="box"><p>No eval runs yet.</p></div>
+{% else %}
+<div class="box">
+  <div class="row">
+    <div><div class="big">{{ run.passed if run.passed is defined else run.personas|selectattr('passed')|list|length }} / {{ run.total if run.total is defined else run.personas|length }}</div>
+    <div class="muted">personas passed</div></div>
+    <div class="muted">
+      Run {{ run.run_id }}{% if run.label %} ({{ run.label }}){% endif %}<br>
+      Client: {{ run.client }}; model: {{ run.model }}<br>
+      Up to {{ run.max_messages }} messages from the person, {{ run.max_agent_steps_per_message }} agent steps per message<br>
+      Against: {{ run.base_url }}
+    </div>
+  </div>
+  {% if runs|length > 1 %}
+  <p class="runs muted">All runs:
+  {% for r in runs %}<a href="?run={{ r.run_id }}">{{ r.run_id }}{% if r.label %} ({{ r.label }}){% endif %}: {{ r.personas|selectattr('passed')|list|length }}/{{ r.personas|length }}</a>{% endfor %}
+  </p>
+  {% endif %}
+  <table>
+    <tr><th>Who</th><th>Situation</th><th>Result</th><th>Messages</th><th>Agent steps</th></tr>
+    {% for p in run.personas %}
+    <tr><td><a href="#{{ p.id }}">{{ p.id }} {{ p.name }}</a></td><td>{{ p.summary }}</td>
+    <td><span class="pill {{ 'pass' if p.passed else 'fail' }}">{{ 'PASS' if p.passed else 'FAIL' }}</span></td>
+    <td>{{ p.messages or '' }}</td><td>{{ p.agent_steps or '' }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+{% if changes %}
+<div class="box">
+  <h2>What the evals found, and what we changed</h2>
+  <table>
+    <tr><th>Found by</th><th>What happened</th><th>What we changed</th></tr>
+    {% for c in changes %}
+    <tr><td>{{ c.found_by }}</td><td>{{ c.what_happened }}<br><span class="muted">{{ c.why_it_matters }}</span></td><td>{{ c.what_we_changed }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+{% if run %}
+{% for p in run.personas %}
+<div class="box persona {{ '' if p.passed else 'failed' }}" id="{{ p.id }}">
+  <div class="row">
+    <h3>{{ p.id }} {{ p.name }}</h3>
+    <span class="pill {{ 'pass' if p.passed else 'fail' }}">{{ 'PASS' if p.passed else 'FAIL' }}</span>
+  </div>
+  <p>{{ p.summary }}</p>
+  <p class="muted"><b>Why this person:</b> {{ p.why }}</p>
+  {% if p.typist %}<p class="muted"><b>Who is typing:</b> {{ p.typist }}<br><b>Wants:</b> {{ p.goal }}</p>{% endif %}
+  {% if p.error %}<p class="fail">Run error: {{ p.error }}</p>{% endif %}
+  <table>
+    <tr><th>Checked in the portal database</th><th>Must be</th><th>Was</th><th></th></tr>
+    {% for c in p.checks %}
+    <tr><td>{{ c.check }}</td><td>{{ c.expected }}</td><td>{{ c.got }}</td>
+    <td><span class="pill {{ 'pass' if c.ok else 'fail' }}">{{ 'ok' if c.ok else 'no' }}</span></td></tr>
+    {% endfor %}
+  </table>
+  {% if p.transcript %}
+  <details>
+    <summary>Conversation ({{ p.messages }} messages from the person)</summary>
+    {% for t in p.transcript %}
+      <div class="msg {{ t.role }}"><b>{{ 'Person' if t.role == 'person' else 'Assistant' }}:</b> {{ t.text }}</div>
+      {% for s in t.steps or [] %}
+        <div class="step">{{ s.tool }} {{ s.input }}{% if s.result %}
+  -> {{ s.result }}{% endif %}</div>
+      {% endfor %}
+    {% endfor %}
+  </details>
+  {% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
+</div>
+</body>
+</html>

@@ -40,11 +40,11 @@ async def main(base, mobile):
             await call("find_block", village="lakhipur")
             await call("check_eligibility", date_of_birth="12/03/1968", block="Sonari")
             doc = await call("upload_age_proof", file_name="aadhaar.pdf", file_base64=PDF)
-            bad = await call("preview_application", applicant_name="Kamala Bora",
+            bad = await call("preview_application", applicant_name="Smoke Tester " + mobile[-4:],
                              date_of_birth="1954-08-15", gender="female", marital_status="widowed",
                              village="Lakhipur", block="Sonari", bank_account="3012 4455 6677",
                              ifsc="UTBI0PUR281", document_id=doc["document_id"])
-            good = await call("preview_application", applicant_name="Kamala Bora",
+            good = await call("preview_application", applicant_name="Smoke Tester " + mobile[-4:],
                               date_of_birth="15/08/1954", gender="Female", marital_status="Widowed",
                               village="Lakhipur", block="Sonari", bank_account="301244556677",
                               ifsc="SBIN0003077", document_id=doc["document_id"])

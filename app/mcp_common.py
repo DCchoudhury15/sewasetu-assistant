@@ -30,9 +30,10 @@ BASE_URL = oauth.ISSUER
 
 # Blocks where applying through an assistant is open (the pilot). Elsewhere the
 # assistant explains and sends the person to the counter or the website.
-PILOT_BLOCKS = [b.strip() for b in
-                os.environ.get("AGENT_PILOT_BLOCKS", "Sonari,Rajapara,Namti").split(",")
-                if b.strip() in portal.BLOCKS]
+PILOT_BLOCKS = []
+for _name in os.environ.get("AGENT_PILOT_BLOCKS", "Sonari,Rajapara,Namti").split(","):
+    if _name.strip() in portal.BLOCKS:
+        PILOT_BLOCKS.append(_name.strip())
 
 
 def resource_url(path):
@@ -73,10 +74,11 @@ def transport_security():
 
 def caller():
     """(subject id, claims) of the person the current request acts for."""
-    tok = get_access_token()
-    claims = tok.claims or {}
-    who = (claims.get("sub") or "").split(":", 1)
-    return (who[1] if len(who) == 2 else ""), claims
+    claims = get_access_token().claims or {}
+    subject = claims.get("sub") or ""      # "citizen:<mobile>" or "officer:<username>"
+    if ":" not in subject:
+        return "", claims
+    return subject.split(":", 1)[1], claims
 
 
 def client_name(client_id):
@@ -86,7 +88,9 @@ def client_name(client_id):
     cur.execute("SELECT client_name FROM oauth_clients WHERE client_id = %s", (client_id,))
     row = cur.fetchone()
     cur.close(); conn.close()
-    return (row[0] if row else client_id or "unknown")[:60]
+    if row:
+        return row[0][:60]
+    return (client_id or "unknown")[:60]
 
 
 async def db(fn, *args):
@@ -105,8 +109,11 @@ STATUS_WORDS = {
 
 
 def mask_account(number):
+    """Show only the last four digits of a bank account."""
     number = number or ""
-    return ("X" * max(0, len(number) - 4)) + number[-4:]
+    if len(number) <= 4:
+        return number
+    return "X" * (len(number) - 4) + number[-4:]
 
 
 def with_exact_metadata(starlette_app, path, scope, name):

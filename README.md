@@ -1,4 +1,4 @@
-# Sewa Setu — Old Age Pension Portal
+# Sewa Setu: Old Age Pension Portal
 
 Department of Social Welfare, Government of Purvanchal. Maintained in-house.
 
@@ -33,7 +33,7 @@ docker compose exec app python -m unittest discover -s tests -v
   password is the applicant's date of birth as DDMMYYYY)
 - Departmental login: http://localhost:8000/admin (user `admin`, password from
   `ADMIN_PASSWORD`)
-- SMS gateway console (simulated telecom): http://localhost:8000/__gateway/ —
+- SMS gateway console (simulated telecom): http://localhost:8000/__gateway/ -
   OTPs and notifications appear here once "delivered" (1–4 s carrier latency).
   The gateway's inbox is also readable as JSON at
   `/__gateway/api/messages?to=<mobile>`.
@@ -71,7 +71,7 @@ reject pending ones, and see the audit trail per application.
 
 ```
 app/          Flask application, templates, config, nightly job
-seed/         seed.sql — production data snapshot
+seed/         seed.sql, production data snapshot
 smsgw/        simulated SMS gateway
 ```
 
