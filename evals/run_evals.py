@@ -315,10 +315,13 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--remote", default="", help='e.g. "ssh root@1.2.3.4"')
     ap.add_argument("--compose-dir", default=REPO)
-    ap.add_argument("--officer-password", default=os.environ.get("EVAL_OFFICER_PASSWORD", "sonari-test-pass"))
+    ap.add_argument("--officer-password", default=os.environ.get("EVAL_OFFICER_PASSWORD", ""),
+                    help="password of the eval officer (or set EVAL_OFFICER_PASSWORD)")
     ap.add_argument("--label", default="")
     args = ap.parse_args()
 
+    if not args.officer_password:
+        sys.exit("give --officer-password or set EVAL_OFFICER_PASSWORD")
     portal = Portal(args.remote, args.compose_dir)
     portal.ensure_officer(personas.OFFICER["username"], personas.OFFICER["full_name"],
                           personas.OFFICER["blocks"], args.officer_password)
