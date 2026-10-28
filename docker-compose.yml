@@ -17,6 +17,8 @@ services:
     environment:
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      # scheme window end, IST, YYYY-MM-DD HH:MM; empty = config/app.ini
+      SCHEME_DEADLINE: ${SCHEME_DEADLINE:-}
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env (python3 -c "import secrets; print(secrets.token_urlsafe(48))")}
       # the address at which people reach this portal; stamped into sign-in tokens and
       # discovery documents, so it must be the public one when deployed

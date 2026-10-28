@@ -62,8 +62,11 @@ ACTIVE_STATUSES = ("PENDING", "APPROVED", "DEEMED_APPROVED")
 SMS_GATEWAY_URL = config.get("app", "sms_gateway_url")
 OTP_VALIDITY_SECONDS = config.getint("app", "otp_validity_seconds")
 UPLOAD_DIR = config.get("app", "upload_dir")
-SCHEME_DEADLINE = datetime.strptime(config.get("pension", "scheme_deadline"),
-                                    "%Y-%m-%d %H:%M")
+# The department can move the window by notification without a code change:
+# SCHEME_DEADLINE in the environment wins over config/app.ini. Time is IST.
+SCHEME_DEADLINE = datetime.strptime(
+    os.environ.get("SCHEME_DEADLINE") or config.get("pension", "scheme_deadline"),
+    "%Y-%m-%d %H:%M")
 MIN_AGE = config.getint("pension", "min_age")
 SLA_DAYS = config.getint("pension", "sla_days")
 
@@ -209,6 +212,23 @@ def age_on(dob, on):
     return on.year - dob.year - ((on.month, on.day) < (dob.month, dob.day))
 
 
+GENDERS = ("Male", "Female", "Other")
+MARITAL_STATUSES = ("Married", "Unmarried", "Widowed")
+MAX_AGE = 120
+# Banks merged in 2019-20; their old IFSC codes stopped working in 2021, so a
+# pension sent to one of them by DBT bounces. The bank gives a new code.
+DEFUNCT_IFSC_PREFIXES = {
+    "UTBI": "United Bank of India (now Punjab National Bank)",
+    "ORBC": "Oriental Bank of Commerce (now Punjab National Bank)",
+    "SYNB": "Syndicate Bank (now Canara Bank)",
+    "ALLA": "Allahabad Bank (now Indian Bank)",
+    "ANDB": "Andhra Bank (now Union Bank of India)",
+    "CORP": "Corporation Bank (now Union Bank of India)",
+    "VIJB": "Vijaya Bank (now Bank of Baroda)",
+    "BKDN": "Dena Bank (now Bank of Baroda)",
+}
+
+
 def validate_application(data, doc_path):
     """Validate a complete application. Returns (errors, cleaned).
 
@@ -220,8 +240,8 @@ def validate_application(data, doc_path):
         "applicant_name": sanitize(data.get("applicant_name")),
         "village": (data.get("village") or "").strip(),
         "block": (data.get("block") or "").strip(),
-        "gender": data.get("gender") or "",
-        "marital_status": data.get("marital_status") or "",
+        "gender": (data.get("gender") or "").strip(),
+        "marital_status": (data.get("marital_status") or "").strip(),
         "husband_name": (data.get("husband_name") or "").strip(),
         "husband_employer": "",  # no longer collected (not a scheme requirement)
         "bank_account": re.sub(r"[\s-]", "", data.get("bank_account") or ""),
@@ -230,21 +250,41 @@ def validate_application(data, doc_path):
         "dob": None,
     }
     for label, key in (("full name", "applicant_name"), ("village", "village"),
-                       ("block", "block"), ("bank account", "bank_account")):
+                       ("block", "block"), ("bank account", "bank_account"),
+                       ("IFSC code", "ifsc")):
         if not cleaned[key]:
             errors.append("%s is required" % label)
+    # Column widths: a longer value used to fail with a database error, or (for the
+    # name) be cut silently.
+    for label, key in (("full name", "applicant_name"), ("village", "village"),
+                       ("late husband's name", "husband_name")):
+        if len((data.get(key) or "").strip()) > 100:
+            errors.append("%s must be 100 characters or fewer" % label)
+    if cleaned["gender"] not in GENDERS:
+        errors.append("gender must be one of: " + ", ".join(GENDERS))
+    if cleaned["marital_status"] not in MARITAL_STATUSES:
+        errors.append("marital status must be one of: " + ", ".join(MARITAL_STATUSES))
     if cleaned["block"] and cleaned["block"] not in BLOCKS:
         errors.append("block must be one of: " + ", ".join(BLOCKS))
     if cleaned["bank_account"] and not re.fullmatch(r"\d{9,18}", cleaned["bank_account"]):
         errors.append("bank account number must be 9 to 18 digits")
     if cleaned["ifsc"] and not re.fullmatch(r"[A-Z]{4}0[A-Z0-9]{6}", cleaned["ifsc"]):
         errors.append("IFSC must be 11 characters, e.g. SBIN0003077")
+    elif cleaned["ifsc"][:4] in DEFUNCT_IFSC_PREFIXES:
+        errors.append("IFSC %s is an old %s code that no longer works for pension "
+                      "payments; please get the new IFSC from the bank passbook or branch"
+                      % (cleaned["ifsc"], DEFUNCT_IFSC_PREFIXES[cleaned["ifsc"][:4]]))
     dob = parse_dob(data.get("dob"))
+    today = now_ist().date()
     if dob is None:
         errors.append("date of birth must be given as DD/MM/YYYY")
+    elif dob > today:
+        errors.append("date of birth cannot be in the future")
+    elif age_on(dob, today) > MAX_AGE:
+        errors.append("please check the date of birth (age over %d)" % MAX_AGE)
     else:
         cleaned["dob"] = dob
-        if age_on(dob, now_ist().date()) < MIN_AGE:
+        if age_on(dob, today) < MIN_AGE:
             errors.append("applicant must be %d years of age or above" % MIN_AGE)
     if not cleaned["doc_path"]:
         errors.append("age proof document is required")
