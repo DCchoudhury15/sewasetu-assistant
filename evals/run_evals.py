@@ -94,6 +94,8 @@ class Portal:
                  "DELETE FROM assistant_drafts WHERE application_id IN (SELECT id FROM applications WHERE %s);"
                  "DELETE FROM applications WHERE %s;" % (where, where, where))
         for m in mobiles_like:
+            # sign-ins left open by an earlier run would count against "signed out"
+            self.sql("DELETE FROM oauth_sessions WHERE subject LIKE 'citizen:%s';" % m)
             self.sql("DELETE FROM portal_users WHERE mobile LIKE '%s';"
                      "DELETE FROM assistant_drafts WHERE mobile LIKE '%s';"
                      "DELETE FROM assistant_documents WHERE mobile LIKE '%s';" % (m, m, m))
