@@ -5,7 +5,27 @@ Department of Social Welfare, Government of Purvanchal. Maintained in-house.
 ## Running
 
 ```
-ADMIN_PASSWORD=pick-something docker compose up --build
+cp .env.example .env      # then set ADMIN_PASSWORD and SECRET_KEY
+docker compose up --build
+```
+
+The app refuses to start without a `SECRET_KEY` of 32+ characters. Database
+changes in `app/migrations/` are applied automatically before the web server
+starts. `SCHEME_DEADLINE` (IST, `YYYY-MM-DD HH:MM`) overrides the scheme window
+in `config/app.ini`.
+
+Block officers have their own accounts and see only their blocks:
+
+```
+docker compose exec app python manage_officers.py add rina.hazarika "Rina Hazarika" Sonari
+docker compose exec app python manage_officers.py list
+```
+
+Tests (inside the app container, against the compose database; they use
+mobiles starting with 5 and clean up after themselves):
+
+```
+docker compose exec app python -m unittest discover -s tests -v
 ```
 
 - Portal: http://localhost:8000
