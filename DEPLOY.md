@@ -1,6 +1,6 @@
 # Deploying
 
-A single small server (Ubuntu 22.04 or 24.04, 2 GB RAM is enough) runs everything
+A single small server (Ubuntu 22.04 or 24.04; 2 GB RAM, e.g. Azure B1ms, is enough) runs everything
 with Docker Compose. Caddy gets an HTTPS certificate by itself.
 
 ## 1. The server

@@ -13,4 +13,4 @@ RUN mkdir -p /var/sewasetu/uploads /var/log/sewasetu \
     && crontab /app/deploy/crontab
 
 EXPOSE 8000
-CMD ["sh", "-c", "python migrate.py && exec gunicorn --bind 0.0.0.0:8000 --workers 4 --timeout 30 app:app"]
+CMD ["sh", "-c", "python migrate.py && exec gunicorn --bind 0.0.0.0:8000 --workers ${WEB_WORKERS:-2} --timeout 30 app:app"]
