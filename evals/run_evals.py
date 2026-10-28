@@ -33,7 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 RESULTS = os.path.join(REPO, "app", "eval_results")
 MODEL = "haiku"
-MAX_ROUNDS = 7            # messages from the person
+MAX_ROUNDS = 10           # messages from the person
 ASSISTANT_MAX_TURNS = 25  # agent steps per message
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
@@ -109,14 +109,13 @@ def make_card(path, kind, name, dob):
     big, mid, small = (ImageFont.truetype(FONT_BOLD, 30), ImageFont.truetype(FONT, 26),
                        ImageFont.truetype(FONT, 18))
     d.rectangle([0, 0, 720, 70], fill=(30, 70, 140))
-    d.text((24, 18), "GOVERNMENT OF INDIA  -  %s" % kind, font=big, fill="white")
+    # A card of the fictional state, so it is never taken for a real document.
+    d.text((24, 18), "PURVANCHAL  %s" % kind, font=big, fill="white")
     d.rectangle([24, 100, 184, 300], outline=(90, 90, 90), width=3)
     d.text((60, 190), "PHOTO", font=small, fill=(90, 90, 90))
     d.text((210, 110), "Name: %s" % name, font=mid, fill="black")
     d.text((210, 160), "DOB: %s" % dob, font=mid, fill="black")
     d.text((210, 210), "Address: Purvanchal", font=mid, fill="black")
-    d.text((24, 390), "Specimen made for testing Sewa Setu. Not a real document.", font=small,
-           fill=(120, 40, 40))
     img.save(path, "JPEG", quality=80)
 
 
