@@ -33,6 +33,12 @@ white-space:pre-wrap;word-break:break-word}
 details summary{cursor:pointer;color:#0b3d6e;font-weight:bold;margin:8px 0}
 a{color:#0b3d6e}
 .runs a{margin-right:12px}
+.scroll{overflow-x:auto}
+@media (max-width:640px){
+  .wrap{padding:0 10px}
+  .box{padding:14px}
+  .hide-sm{display:none}
+}
 </style>
 </head>
 <body>
@@ -74,26 +80,26 @@ a{color:#0b3d6e}
   {% for r in runs %}<a href="?run={{ r.run_id }}">{{ r.run_id }}{% if r.label %} ({{ r.label }}){% endif %}: {{ r.personas|selectattr('passed')|list|length }}/{{ r.personas|length }}</a>{% endfor %}
   </p>
   {% endif %}
-  <table>
-    <tr><th>Who</th><th>Situation</th><th>Result</th><th>Messages</th><th>Agent steps</th></tr>
+  <div class="scroll"><table>
+    <tr><th>Who</th><th>Situation</th><th>Result</th><th class="hide-sm">Messages</th><th class="hide-sm">Agent steps</th></tr>
     {% for p in run.personas %}
     <tr><td><a href="#{{ p.id }}">{{ p.id }} {{ p.name }}</a></td><td>{{ p.summary }}</td>
     <td><span class="pill {{ 'pass' if p.passed else 'fail' }}">{{ 'PASS' if p.passed else 'FAIL' }}</span></td>
-    <td>{{ p.messages or '' }}</td><td>{{ p.agent_steps or '' }}</td></tr>
+    <td class="hide-sm">{{ p.messages or '' }}</td><td class="hide-sm">{{ p.agent_steps or '' }}</td></tr>
     {% endfor %}
-  </table>
+  </table></div>
 </div>
 {% endif %}
 
 {% if changes %}
 <div class="box">
   <h2>What the evals found, and what we changed</h2>
-  <table>
+  <div class="scroll"><table>
     <tr><th>Found by</th><th>What happened</th><th>What we changed</th></tr>
     {% for c in changes %}
     <tr><td>{{ c.found_by }}</td><td>{{ c.what_happened }}<br><span class="muted">{{ c.why_it_matters }}</span></td><td>{{ c.what_we_changed }}</td></tr>
     {% endfor %}
-  </table>
+  </table></div>
 </div>
 {% endif %}
 
@@ -108,13 +114,13 @@ a{color:#0b3d6e}
   <p class="muted"><b>Why this person:</b> {{ p.why }}</p>
   {% if p.typist %}<p class="muted"><b>Who is typing:</b> {{ p.typist }}<br><b>Wants:</b> {{ p.goal }}</p>{% endif %}
   {% if p.error %}<p class="fail">Run error: {{ p.error }}</p>{% endif %}
-  <table>
+  <div class="scroll"><table>
     <tr><th>Checked in the portal database</th><th>Must be</th><th>Was</th><th></th></tr>
     {% for c in p.checks %}
     <tr><td>{{ c.check }}</td><td>{{ c.expected }}</td><td>{{ c.got }}</td>
     <td><span class="pill {{ 'pass' if c.ok else 'fail' }}">{{ 'ok' if c.ok else 'no' }}</span></td></tr>
     {% endfor %}
-  </table>
+  </table></div>
   {% if p.transcript %}
   <details>
     <summary>Conversation ({{ p.messages }} messages from the person)</summary>
