@@ -557,6 +557,41 @@ def handle_submission():
     return render_template("confirmation.html", app_no=app_no, app_id=new_id)
 
 
+@app.route("/assistant-upload/<token>", methods=["GET", "POST"])
+def assistant_upload(token):
+    """One-time age-proof upload link handed out by an assistant (see mcp_citizen.py).
+    Works from a phone browser, or with: curl -F document=@aadhaar.jpg <link>"""
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id, mobile, path, link_expires_at FROM assistant_documents "
+                "WHERE upload_token = %s FOR UPDATE", (token,))
+    row = cur.fetchone()
+    wants_json = request.method == "POST" and "text/html" not in request.headers.get("Accept", "")
+    if not row or row[2] or row[3] < now_ist():
+        conn.rollback(); cur.close(); conn.close()
+        if wants_json:
+            return {"uploaded": False, "message": "link expired or already used"}, 410
+        return render_template("assistant_upload.html", expired=True), 410
+    doc_id, mobile, _, _ = row
+    if request.method == "POST":
+        f = request.files.get("document")
+        error, path = store_age_proof(mobile, f.filename if f else "", f.read() if f else b"")
+        if error:
+            conn.rollback(); cur.close(); conn.close()
+            if wants_json:
+                return {"uploaded": False, "message": error}, 400
+            flash(error)
+            return render_template("assistant_upload.html", masked_mobile="XXXXXX" + mobile[-4:])
+        cur.execute("UPDATE assistant_documents SET path = %s, file_name = %s WHERE id = %s",
+                    (path, (f.filename or "")[:200], doc_id))
+        conn.commit(); cur.close(); conn.close()
+        if wants_json:
+            return {"uploaded": True, "document_id": doc_id}
+        return render_template("assistant_upload.html", done=True)
+    conn.rollback(); cur.close(); conn.close()
+    return render_template("assistant_upload.html", masked_mobile="XXXXXX" + mobile[-4:])
+
+
 def generate_acknowledgment(cur, app_id):
     cur.execute("SELECT application_no, applicant_name, mobile, dob, village, block, "
                 "bank_account, ifsc, submitted_at, status FROM applications WHERE id = %s",
@@ -639,6 +674,20 @@ def view_application(app_id):
     return render_template("application.html", a=row, app_id=app_id)
 
 
+def withdraw_pending_application(cur, app_id, mobile, note=""):
+    """Withdraw the applicant's own PENDING application. Returns its number, or None.
+    The caller commits."""
+    cur.execute("UPDATE applications SET status = 'WITHDRAWN', decided_at = %s, "
+                "decided_by = 'APPLICANT' WHERE id = %s AND mobile = %s "
+                "AND status = 'PENDING' RETURNING application_no",
+                (now_ist(), app_id, mobile))
+    row = cur.fetchone()
+    if not row:
+        return None
+    write_audit(cur, app_id, "WITHDRAW", "applicant:%s" % mobile, note)
+    return row[0]
+
+
 @app.route("/application/<int:app_id>/withdraw", methods=["POST"])
 def withdraw_application(app_id):
     """Applicant withdraws their own PENDING application so they can apply afresh."""
@@ -648,15 +697,10 @@ def withdraw_application(app_id):
     mobile = session["portal_mobile"]
     conn = get_db()
     cur = conn.cursor()
-    cur.execute("UPDATE applications SET status = 'WITHDRAWN', decided_at = %s, "
-                "decided_by = 'APPLICANT' WHERE id = %s AND mobile = %s "
-                "AND status = 'PENDING' RETURNING application_no",
-                (now_ist(), app_id, mobile))
-    row = cur.fetchone()
-    if row:
-        write_audit(cur, app_id, "WITHDRAW", "applicant:%s" % mobile)
+    app_no = withdraw_pending_application(cur, app_id, mobile)
+    if app_no:
         conn.commit()
-        flash("Application %s has been withdrawn. You may submit a new application." % row[0])
+        flash("Application %s has been withdrawn. You may submit a new application." % app_no)
     else:
         flash("Only a pending application can be withdrawn.")
     cur.close(); conn.close()
@@ -742,9 +786,14 @@ def authenticate_officer(username, password):
             return load_officer(username)
         return None
     officer = load_officer(username)
-    if officer and check_password_hash(officer.pop("password_hash"), password):
-        return officer
-    return None
+    if not officer:
+        return None
+    try:
+        ok = check_password_hash(officer.pop("password_hash"), password)
+    except ValueError:   # a hash this version cannot read: treat as a failed login
+        app.logger.error("unreadable password hash for officer %s" % username)
+        ok = False
+    return officer if ok else None
 
 
 def load_officer(username):

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Upload age proof</h2>
+{% if done %}
+<p style="font-size:1.2em">Thank you. The age proof is received.</p>
+<p>Go back to the assistant and say <b>"uploaded"</b>.</p>
+{% elif expired %}
+<p>This link has expired or was already used. Ask the assistant for a new link.</p>
+{% else %}
+<p>For the pension application of mobile number <b>{{ masked_mobile }}</b>.</p>
+<p>Take a clear photo of the Aadhaar card, voter ID or birth certificate, or choose a PDF.</p>
+<form method="post" enctype="multipart/form-data">
+  <input type="file" name="document" accept="image/jpeg,image/png,application/pdf" capture="environment" required
+         style="font-size:1.1em;margin:12px 0">
+  <p><button class="btn" type="submit" style="font-size:1.1em;padding:10px 24px">Upload</button></p>
+</form>
+<p class="note">JPG, PNG or PDF, up to 5 MB. This link works once and for 30 minutes.</p>
+{% endif %}
+{% endblock %}

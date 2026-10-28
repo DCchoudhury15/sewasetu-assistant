@@ -35,7 +35,8 @@ def add(username, full_name, blocks):
                 "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (username) DO UPDATE SET "
                 "full_name = EXCLUDED.full_name, password_hash = EXCLUDED.password_hash, "
                 "blocks = EXCLUDED.blocks, active = TRUE",
-                (username, full_name, generate_password_hash(password), blocks, now_ist()))
+                (username, full_name, generate_password_hash(password, method="pbkdf2:sha256:600000"),
+                 blocks, now_ist()))
     conn.commit()
     cur.close(); conn.close()
     print("officer %s (%s) can now sign in for: %s" % (username, full_name, ", ".join(blocks)))

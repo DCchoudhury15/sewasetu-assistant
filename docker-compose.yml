@@ -10,11 +10,24 @@ services:
       - ./app/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
       - ./seed/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql
 
+  caddy:
+    image: caddy:2.10
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - app
+      - mcp-citizen
+    restart: unless-stopped
+
   app:
     build: ./app
-    ports:
-      - "8000:8000"
-    environment:
+    environment: &portal-env
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
       # scheme window end, IST, YYYY-MM-DD HH:MM; empty = config/app.ini
@@ -29,6 +42,31 @@ services:
     volumes:
       - uploads:/var/sewasetu/uploads
       - applogs:/var/log/sewasetu
+    # healthy once gunicorn answers, which is after migrate.py has run
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/about')"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 600s
+    restart: unless-stopped
+
+  # MCP server for applicants' assistants: /mcp/citizen
+  mcp-citizen:
+    build: ./app
+    command: ["uvicorn", "mcp_citizen:app", "--host", "0.0.0.0", "--port", "8001",
+              "--proxy-headers", "--forwarded-allow-ips", "*"]
+    environment:
+      <<: *portal-env
+      # blocks where applying through an assistant is open
+      AGENT_PILOT_BLOCKS: ${AGENT_PILOT_BLOCKS:-Sonari,Rajapara,Namti}
+    depends_on:
+      app:
+        condition: service_healthy
+    volumes:
+      - uploads:/var/sewasetu/uploads
+      - applogs:/var/log/sewasetu
+    restart: unless-stopped
 
   scheduler:
     build: ./app
@@ -51,6 +89,7 @@ services:
       - "8025"
 
 volumes:
+  caddy_data:
   pgdata:
   uploads:
   applogs:
