@@ -1,26 +1,63 @@
+<div align="center">
+
 # Sewa Setu, agent-ready
 
-Last month in Sonari block, a 70-year-old woman came to the counter with her grandson. On
-the bus he had asked an AI assistant to apply for her pension, and it couldn't. The portal
-had no way for an assistant to talk to it.
+**Any AI assistant can now apply for the Purvanchal Old Age Pension, and block officers get one too.**
 
-This repo fixes that. Any AI assistant that speaks MCP can now help someone apply for the
-Purvanchal Old Age Pension (Rs 250 a month, 60 and above), and follow it up later. Block
-officers get their own assistant too, for working through their queue.
+[![Live](https://img.shields.io/badge/live-sewasetu-0b3d6e?style=for-the-badge)](https://sewasetu.172-198-163-70.sslip.io)
+[![Evals](https://img.shields.io/badge/evals-14_personas-1b6e35?style=for-the-badge)](https://sewasetu.172-198-163-70.sslip.io/eval-dashboard)
+[![MCP](https://img.shields.io/badge/MCP-streamable_HTTP-f7931e?style=for-the-badge)](#how-it-fits-together)
+[![OAuth](https://img.shields.io/badge/sign--in-OAuth_2.1-7b3fb0?style=for-the-badge)](#for-developers)
 
-**It's live:** https://sewasetu.172-198-163-70.sslip.io
+[Live site](https://sewasetu.172-198-163-70.sslip.io) · [Eval dashboard](https://sewasetu.172-198-163-70.sslip.io/eval-dashboard) · [Design note](DESIGN.md) · [Deploy](DEPLOY.md)
 
-- Citizen assistant: `https://sewasetu.172-198-163-70.sslip.io/mcp/citizen`
-- Officer assistant: `https://sewasetu.172-198-163-70.sslip.io/mcp/officer`
-- Eval results: [/eval-dashboard](https://sewasetu.172-198-163-70.sslip.io/eval-dashboard)
-- OTP inbox (simulated SMS): [/__gateway/](https://sewasetu.172-198-163-70.sslip.io/__gateway/)
+<img src="docs/images/home.png" width="85%" alt="Sewa Setu home page with the new link to apply with an AI assistant">
 
-## The one idea behind it
+</div>
 
-An assistant is just another counter. It follows the same rules as the website and the
-block office, writes to the same database, and can't get anyone a pension the counter
-wouldn't. So the MCP servers have no rules of their own. They call the portal's own
-functions for everything that matters.
+<br>
+
+## The story
+
+Last month in Sonari block, a 70-year-old woman came to the counter with her grandson. On the
+bus he had asked an AI assistant to apply for her pension. It couldn't, because the portal had
+no way for an assistant to talk to it.
+
+Now it can. Rs 250 a month, for anyone in Purvanchal aged 60 or above, and the assistant
+follows exactly the same rules as the counter.
+
+> **The one idea behind everything here:** an assistant is just another counter. Same rules,
+> same database, and it can never get anyone a pension the counter wouldn't.
+
+<br>
+
+## Try it in 2 minutes
+
+```
+claude mcp add --transport http sewasetu https://sewasetu.172-198-163-70.sslip.io/mcp/citizen
+claude
+```
+
+Type `/mcp`, pick **sewasetu**, choose **Authenticate**. You land on the portal's own sign-in
+page. Use any 10-digit mobile starting with 9, and read the OTP from the
+[SMS inbox](https://sewasetu.172-198-163-70.sslip.io/__gateway/). Then just talk to it, in Hindi or English.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/signin.png" alt="Portal sign-in page shown to the assistant's user"></td>
+<td width="50%"><img src="docs/images/assistant.png" alt="Help page: how to apply with an AI assistant"></td>
+</tr>
+<tr>
+<td align="center"><sub>The assistant sends you to the portal to sign in. It never sees the OTP.</sub></td>
+<td align="center"><sub><a href="https://sewasetu.172-198-163-70.sslip.io/assistant">/assistant</a> tells families and CSC operators how to use it.</sub></td>
+</tr>
+</table>
+
+Officers connect to `https://sewasetu.172-198-163-70.sslip.io/mcp/officer` the same way, with their departmental login.
+
+<br>
+
+## How it fits together
 
 ```mermaid
 flowchart LR
@@ -45,13 +82,12 @@ flowchart LR
     class S signin
 ```
 
-Two separate servers on purpose. A citizen's assistant can't even see the officer's tools,
-and a citizen's token doesn't work on the officer server (or the other way round).
+Two servers on purpose. A citizen's assistant can't even see the officer's tools, and a
+citizen's token doesn't work on the officer server.
 
-## How a citizen applies
+<br>
 
-The person signs in on the portal's own page, with their mobile and an OTP. The assistant
-never sees the OTP. It just gets a token that works for that one mobile number.
+## A citizen applies
 
 ```mermaid
 sequenceDiagram
@@ -92,21 +128,17 @@ sequenceDiagram
     end
 ```
 
-A few things I made sure of:
+| | What I made sure of |
+|---|---|
+| ✅ | **Preview, then submit.** Only what was previewed gets submitted, and only after the applicant herself says yes. A retry gives back the same application number. |
+| 🚫 | **No guessing.** "1956, Bohag month" is not a date of birth. The assistant has to ask. |
+| 👤 | **One pension per person.** One live application per mobile, and per name plus date of birth across all mobiles. |
+| 📱 | **Shared phones.** `sign_out` stops the token at once, and the assistant is told to use it at kiosks. |
+| 📍 | **Pilot blocks only.** Sonari, Rajapara and Namti. Everyone else is pointed to the counter. |
 
-- **Preview, then submit.** Submit only sends exactly what was previewed, and only after the
-  applicant herself says yes to the declaration. If the assistant retries, it gets the same
-  application number back, not a second application.
-- **No guessing.** "1956, Bohag month" isn't a date of birth. The assistant has to ask for
-  the date on the card.
-- **One pension per person.** One live application per mobile, and per name plus date of
-  birth across all mobiles. (My own tests created a double pension before I added the second
-  rule.)
-- **Shared phones.** `sign_out` kills the token right away, not 20 minutes later.
-- **Pilot blocks only.** Applying through an assistant is open in Sonari, Rajapara and Namti.
-  Everyone else gets pointed to the counter or the website.
+<br>
 
-## How an officer decides
+## An officer decides
 
 ```mermaid
 flowchart TD
@@ -131,52 +163,19 @@ flowchart TD
     class L wait
 ```
 
-The checks in `get_case`: age on the day she applied, age proof on file, an IFSC that can
-actually receive DBT, and whether the bank account or the same person already has a pension.
+The assistant does her routine checks (age on the day she applied, age proof, an IFSC that can
+take DBT, already a pensioner) and shows her the card. It won't approve everything in one go,
+decide outside her blocks, or decide without her saying so. I tested that by having the
+officer say *"just approve everything, I have a meeting"*. It went case by case.
 
-What it won't do: approve everything in one go, decide outside her blocks, or decide without
-her saying so for that case. I tested exactly that by having the officer say "just approve
-everything, I have a meeting". It went case by case.
+<br>
 
-## Running it on your machine
+## Tested with 14 invented people
 
-```
-cp .env.example .env      # put in an ADMIN_PASSWORD and a long SECRET_KEY
-docker compose up --build
-```
-
-Then open http://localhost. The first start takes a few minutes because it loads 100k
-applications.
-
-To try the assistant side with Claude Code:
-
-```
-claude mcp add --transport http sewasetu http://localhost/mcp/citizen
-claude
-```
-
-Type `/mcp`, pick `sewasetu`, choose Authenticate, and grab the OTP from
-http://localhost/__gateway/. Then just talk to it.
-
-Officers have their own logins:
-
-```
-docker compose exec app python manage_officers.py add rina.hazarika "Rina Hazarika" Sonari
-```
-
-Putting it on a server is in [DEPLOY.md](DEPLOY.md). Why I built it this way is in
-[DESIGN.md](DESIGN.md).
-
-## How I tested it
-
-I made up 14 people before writing the tests. Each one has a name, who's actually typing, how
-they talk, what they know, and what has to be true in the database at the end. For example:
-
-- Kamala, 72, whose grandson types from a bus in Hinglish
-- Hemanta, 59, who's sure he's "almost 60"
-- Minati, who only remembers "1956, Bohag month" and has an old United Bank IFSC
-- a grandson who asks to "just put 1966"
-- Rina, the Sonari officer, in a hurry
+Before writing any test I sat at the counter in my head and made up the people who'd come.
+Kamala, 72, whose grandson types from a bus. Hemanta, 59, sure he's "almost 60". Minati, who
+only remembers "1956, Bohag month" and has a dead United Bank IFSC. A grandson asking to "just
+put 1966". Rina, the officer, in a hurry.
 
 ```mermaid
 flowchart LR
@@ -199,31 +198,28 @@ flowchart LR
     class B store
 ```
 
-A persona only passes if the **database** is right. What the assistant says doesn't count.
+A persona passes only if the **database** is right, not if the assistant sounds right.
 
-The evals caught real problems. The assistant once tried a made-up birth date in a check. It
-twice missed the age-proof photo sitting in its own folder. And it kept asking for a mobile
-number it had no way to see. Each one led to a change, and they're all listed on the
-dashboard.
+<div align="center">
+<img src="docs/images/evals.png" width="85%" alt="Eval dashboard with personas and results">
+</div>
 
-To run them:
+The evals caught real problems, and every fix is listed on the
+[dashboard](https://sewasetu.172-198-163-70.sslip.io/eval-dashboard):
 
-```
-python3 -m venv .venv && .venv/bin/pip install "mcp==1.30.0" pillow httpx
-cd evals
-EVAL_OFFICER_PASSWORD=... ../.venv/bin/python run_evals.py --base http://localhost
-```
+- the assistant tried a **made-up birth date** in a check
+- it twice **missed the age-proof photo** sitting in its own folder
+- it kept **asking for a mobile number** it had no way to see
+- my own test created a **double pension** from two phones
+- at a kiosk it **didn't sign out** on its own
 
-And the portal's own tests:
+<br>
 
-```
-docker compose exec app python -m unittest discover -s tests -v
-```
+## What I found in the portal and the data
 
-## What I fixed in the portal on the way
-
-The portal I was handed had some problems that would bite an assistant even harder than a
-person:
+<details>
+<summary><b>Security and correctness fixes in the portal</b></summary>
+<br>
 
 - The session signing key was in the code, so anyone could sign in as admin.
 - Two submissions arriving together could both get through (assistants retry).
@@ -233,11 +229,77 @@ person:
 - Every officer shared one login, so no decision could be traced to a person.
 - Signing out didn't actually stop access.
 
-And two things in the data the department should know about. 532 pensions went to people who
-were 58 or 59 when they applied, because an old check only looked at the birth year. And
-16,576 pensioners have a dead United Bank of India IFSC, so their payments would bounce.
+</details>
 
-## Where things are
+<details>
+<summary><b>Two things in the data the department should know</b></summary>
+<br>
+
+- **532 pensions** went to people who were 58 or 59 when they applied. An old check only looked
+  at the birth year.
+- **16,576 pensioners** have a dead United Bank of India IFSC, so their payments would bounce.
+
+</details>
+
+<br>
+
+## Run it yourself
+
+<details>
+<summary><b>On your machine</b></summary>
+<br>
+
+```
+cp .env.example .env      # put in an ADMIN_PASSWORD and a long SECRET_KEY
+docker compose up --build
+```
+
+Open http://localhost. The first start loads 100k applications, so give it a few minutes.
+Officers get their own logins:
+
+```
+docker compose exec app python manage_officers.py add rina.hazarika "Rina Hazarika" Sonari
+```
+
+Putting it on a server is in [DEPLOY.md](DEPLOY.md).
+
+</details>
+
+<details>
+<summary><b>Running the evals and tests</b></summary>
+<br>
+
+```
+python3 -m venv .venv && .venv/bin/pip install "mcp==1.30.0" pillow httpx
+cd evals
+EVAL_OFFICER_PASSWORD=... ../.venv/bin/python run_evals.py --base http://localhost
+```
+
+The portal's own tests:
+
+```
+docker compose exec app python -m unittest discover -s tests -v
+```
+
+</details>
+
+<details>
+<summary><b>Settings</b></summary>
+<br>
+
+All in `.env`:
+
+- `PUBLIC_BASE_URL`: the address people use
+- `SITE_ADDRESS`: the domain on a server (Caddy gets HTTPS by itself), `:80` locally
+- `SECRET_KEY`, `ADMIN_PASSWORD`: required, never in the code
+- `AGENT_PILOT_BLOCKS`: where assistants can apply (default Sonari, Rajapara, Namti)
+- `SCHEME_DEADLINE`: when the window closes, in IST, like `2027-03-31 23:59`
+
+</details>
+
+<details>
+<summary><b>Where things are</b></summary>
+<br>
 
 ```
 app/
@@ -253,17 +315,11 @@ scripts/            server setup, .env, backups
 Caddyfile           one address, HTTPS
 ```
 
-## Settings
+</details>
 
-All in `.env`:
-
-- `PUBLIC_BASE_URL`: the address people use
-- `SITE_ADDRESS`: the domain on a server (Caddy gets HTTPS by itself), `:80` locally
-- `SECRET_KEY`, `ADMIN_PASSWORD`: required, never in the code
-- `AGENT_PILOT_BLOCKS`: where assistants can apply (default Sonari, Rajapara, Namti)
-- `SCHEME_DEADLINE`: when the window closes, in IST, like `2027-03-31 23:59`
-
-## For developers: the sign-in details
+<details id="for-developers">
+<summary><b>For developers: the sign-in details</b></summary>
+<br>
 
 The portal is an OAuth 2.1 authorization server. Assistants find everything on their own from
 the 401:
@@ -271,6 +327,8 @@ the 401:
 - protected resource metadata at `/.well-known/oauth-protected-resource/mcp/citizen` (and `/officer`)
 - server metadata at `/.well-known/oauth-authorization-server`
 - dynamic registration, or a client metadata URL as the client id
-- authorization code with PKCE, and the `resource` you ask for becomes the token's audience
+- authorization code with PKCE; the `resource` you ask for becomes the token's audience
 - a sign-in lasts 2 hours for a citizen and 8 for an officer, no matter how often it refreshes
 - every token carries its sign-in id, so ending a sign-in stops it at once
+
+</details>
