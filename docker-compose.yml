@@ -32,6 +32,9 @@ services:
     # Run the deemed-approval job once at startup (so a freshly restored
     # database is brought up to date), then hand over to cron for the nightly run.
     command: ["sh", "-c", "until python /app/scripts/deemed_approval.py; do sleep 5; done; exec cron -f"]
+    environment:
+      # cron reads the container clock; the nightly job is meant for 02:00 IST
+      TZ: Asia/Kolkata
     depends_on:
       - db
     volumes:

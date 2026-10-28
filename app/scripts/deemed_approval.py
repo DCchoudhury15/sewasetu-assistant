@@ -13,6 +13,7 @@ import os
 import sys
 import configparser
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import psycopg2
 import requests
@@ -25,6 +26,12 @@ with open(CONFIG_PATH) as fh:
     config.read_file(fh)
 
 SLA_DAYS = config.getint("pension", "sla_days")
+IST = ZoneInfo("Asia/Kolkata")
+
+
+def now_ist():
+    """Same clock as the portal: Indian Standard Time, stored without a zone."""
+    return datetime.now(IST).replace(tzinfo=None)
 SMS_GATEWAY_URL = config.get("app", "sms_gateway_url")
 
 
@@ -37,21 +44,21 @@ def main():
         password=config.get("database", "password"),
     )
     cur = conn.cursor()
-    cutoff = datetime.now() - timedelta(days=SLA_DAYS)
+    cutoff = now_ist() - timedelta(days=SLA_DAYS)
     cur.execute(
         """UPDATE applications
            SET status = 'DEEMED_APPROVED', decided_at = %s, decided_by = 'RTPS-AUTO'
            WHERE status = 'PENDING' AND submitted_at < %s
            RETURNING application_no, mobile""",
-        (datetime.now(), cutoff))
+        (now_ist(), cutoff))
     rows = cur.fetchall()
     cur.execute("SELECT id FROM applications WHERE status = 'DEEMED_APPROVED' "
                 "AND decided_by = 'RTPS-AUTO' AND decided_at >= %s",
-                (datetime.now() - timedelta(minutes=1),))
+                (now_ist() - timedelta(minutes=1),))
     for (app_id,) in cur.fetchall():
         cur.execute("INSERT INTO audit_log (application_id, action, actor, note, at) "
                     "VALUES (%s, 'DEEMED_APPROVED', 'system:rtps-cron', "
-                    "'not processed within SLA', %s)", (app_id, datetime.now()))
+                    "'not processed within SLA', %s)", (app_id, now_ist()))
     conn.commit()
     for app_no, mobile in rows:
         try:
@@ -62,7 +69,7 @@ def main():
         except Exception:
             pass
     print("%s deemed approval: %d applications approved"
-          % (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), len(rows)))
+          % (now_ist().strftime("%Y-%m-%d %H:%M:%S"), len(rows)))
     cur.close()
     conn.close()
 

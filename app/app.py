@@ -106,13 +106,13 @@ def deadline_remaining():
 
 
 def new_application_no():
-    return "SSP" + datetime.now().strftime("%y") + str(random.randint(100000, 999999))
+    return "SSP" + now_ist().strftime("%y") + str(random.randint(100000, 999999))
 
 
 def write_audit(cur, app_id, action, actor, note=""):
     cur.execute("INSERT INTO audit_log (application_id, action, actor, note, at) "
                 "VALUES (%s, %s, %s, %s, %s)",
-                (app_id, action, actor, note, datetime.now()))
+                (app_id, action, actor, note, now_ist()))
 
 
 # ---------------------------------------------------------------------------
@@ -201,7 +201,7 @@ def create_application(cur, mobile, cleaned):
         (app_no, cleaned["applicant_name"], mobile, cleaned["dob"], cleaned["gender"],
          cleaned["marital_status"], cleaned["husband_name"], cleaned["husband_employer"],
          cleaned["village"], cleaned["block"], cleaned["bank_account"], cleaned["ifsc"],
-         cleaned["doc_path"], datetime.now()))
+         cleaned["doc_path"], now_ist()))
     new_id = cur.fetchone()[0]
 
     # status portal account; password is DOB as DDMMYYYY per dept. circular
@@ -269,7 +269,7 @@ def apply():
         conn = get_db()
         cur = conn.cursor()
         cur.execute("INSERT INTO otps (mobile, code, created_at) VALUES (%s, %s, %s)",
-                    (mobile, code, datetime.now()))
+                    (mobile, code, now_ist()))
         conn.commit()
         cur.close(); conn.close()
         send_sms(mobile, "Your Sewa Setu OTP is %s. Valid for 5 minutes." % code)
@@ -299,7 +299,7 @@ def verify():
         row = cur.fetchone()
         cur.close(); conn.close()
         if row and row[0] == code:
-            age = (datetime.now() - row[1]).total_seconds()
+            age = (now_ist() - row[1]).total_seconds()
             if age > OTP_VALIDITY_SECONDS:
                 app.logger.warning("otp expired mobile=%s age=%ds" % (mobile, int(age)))
                 flash("OTP expired. Please request a new OTP.")
@@ -498,7 +498,7 @@ def withdraw_application(app_id):
     cur.execute("UPDATE applications SET status = 'WITHDRAWN', decided_at = %s, "
                 "decided_by = 'APPLICANT' WHERE id = %s AND mobile = %s "
                 "AND status = 'PENDING' RETURNING application_no",
-                (datetime.now(), app_id, mobile))
+                (now_ist(), app_id, mobile))
     row = cur.fetchone()
     if row:
         write_audit(cur, app_id, "WITHDRAW", "applicant:%s" % mobile)
@@ -584,7 +584,7 @@ def admin_dashboard():
     cur.execute("SELECT status, count(*) FROM applications GROUP BY status")
     by_status = cur.fetchall()
     cur.execute("SELECT count(*) FROM applications WHERE status = 'PENDING' "
-                "AND submitted_at < %s", (datetime.now() - timedelta(days=SLA_DAYS),))
+                "AND submitted_at < %s", (now_ist() - timedelta(days=SLA_DAYS),))
     overdue = cur.fetchone()[0]
     cur.execute("SELECT block, count(*) FROM applications WHERE status = 'PENDING' "
                 "GROUP BY block ORDER BY count(*) DESC")
@@ -648,7 +648,7 @@ def _admin_decide(app_id, new_status, note):
     cur = conn.cursor()
     cur.execute("UPDATE applications SET status = %s, decided_at = %s, decided_by = %s "
                 "WHERE id = %s AND status = 'PENDING' RETURNING application_no",
-                (new_status, datetime.now(), actor, app_id))
+                (new_status, now_ist(), actor, app_id))
     row = cur.fetchone()
     if row:
         write_audit(cur, app_id, new_status, "admin:%s" % actor, note)
