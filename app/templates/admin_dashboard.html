@@ -1,12 +1,14 @@
 {% extends "base.html" %}
 {% block content %}
 <h2>Dashboard</h2>
+<p class="note">Signed in as <b>{{ officer.full_name }}</b> ({{ officer.username }}),
+blocks: {{ officer.blocks|join(', ') }}. <a href="/admin/logout">Sign out</a></p>
 <p><a href="/admin/applications?status=PENDING">Pending</a> |
 <a href="/admin/applications?status=APPROVED">Approved</a> |
 <a href="/admin/applications?status=REJECTED">Rejected</a> |
 <a href="/admin/applications?status=DEEMED_APPROVED">Deemed Approved</a> |
 <a href="/admin/applications?status=WITHDRAWN">Withdrawn</a> |
-<a href="/admin/tokens">Program tokens</a></p>
+{% if officer.superuser %}<a href="/admin/tokens">Program tokens</a>{% endif %}</p>
 
 <h3>Applications by Status</h3>
 <table class="tbl" style="max-width:400px">

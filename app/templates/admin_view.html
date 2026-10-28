@@ -16,6 +16,7 @@
   <tr><th>Status</th><td><b>{{ a[11] }}</b></td></tr>
   <tr><th>Submitted</th><td>{{ a[12] }}</td></tr>
   <tr><th>Decided</th><td>{{ a[13] or '-' }} {% if a[14] %}by {{ a[14] }}{% endif %}</td></tr>
+  <tr><th>Applied through</th><td>{{ 'AI assistant' if a[15] == 'assistant' else 'Portal / counter' }}</td></tr>
 </table>
 {% if a[11] == 'PENDING' %}
 <h3>Decision</h3>
@@ -25,7 +26,11 @@
 </form>
 &nbsp;
 <form method="post" action="/admin/reject/{{ app_id }}" style="display:inline">
-  <input type="text" name="note" placeholder="Reason for rejection" style="max-width:300px">
+  <select name="reason_code" required style="max-width:300px">
+    <option value="">--Reason for rejection--</option>
+    {% for code, label in reasons.items() %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+  </select>
+  <input type="text" name="note" placeholder="Note (required for Other)" style="max-width:300px">
   <button class="btn" style="background:#a33" type="submit">Reject</button>
 </form>
 {% endif %}

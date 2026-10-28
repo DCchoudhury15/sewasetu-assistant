@@ -375,9 +375,10 @@ def login():
                         _update_request(rid, pending_mobile=mobile)
                         req["pending_mobile"] = mobile
         else:
-            if (portal.ADMIN_PASSWORD and request.form.get("username") == portal.ADMIN_USERNAME and
-                    request.form.get("password") == portal.ADMIN_PASSWORD):
-                _update_request(rid, subject="officer:" + portal.ADMIN_USERNAME)
+            officer = portal.authenticate_officer(request.form.get("username"),
+                                                  request.form.get("password"))
+            if officer:
+                _update_request(rid, subject="officer:" + officer["username"])
                 return redirect(url_for("oauth.consent", rid=rid))
             flash("Invalid credentials.")
     return render_template("oauth_login.html", rid=rid, role=role,
@@ -577,7 +578,8 @@ def citizen_connections():
 
 @oauth.route("/admin/tokens", methods=["GET", "POST"])
 def admin_tokens():
-    if not session.get("admin"):
+    # Long-lived program tokens and other officers' sign-ins: administrator only.
+    if not session.get("admin") or not session.get("admin_superuser"):
         return redirect(url_for("admin_login"))
     issued = None
     if request.method == "POST" and not request.form.get("revoke_subject"):

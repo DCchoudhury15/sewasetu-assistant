@@ -30,6 +30,7 @@ import psycopg2
 from flask import (Flask, request, session, redirect, url_for, render_template,
                    flash, send_file, abort)
 from fpdf import FPDF
+from werkzeug.security import check_password_hash
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -711,60 +712,198 @@ def reset_password():
 
 
 # ---------------------------------------------------------------------------
-# Admin
+# Officers and decisions
 # ---------------------------------------------------------------------------
+
+# Reasons an officer can record for a rejection. The same list is used by the
+# admin pages and by any assistant acting for an officer.
+REJECT_REASONS = {
+    "UNDERAGE": "Applicant is below 60 years of age",
+    "AGE_PROOF_MISSING": "Age proof missing or unreadable",
+    "AGE_PROOF_MISMATCH": "Age proof does not match the details given",
+    "NOT_RESIDENT": "Not a resident of this block",
+    "ALREADY_PENSIONER": "Already receiving this pension",
+    "BANK_DETAILS": "Bank account or IFSC wrong, or not in the applicant's name",
+    "OTHER": "Other (explained in the note)",
+}
+
+
+def authenticate_officer(username, password):
+    """Check an officer's login. Returns the officer as a dict, or None.
+
+    The department administrator (ADMIN_USERNAME / ADMIN_PASSWORD) sees every
+    block; named officers in the `officers` table see only their own blocks.
+    """
+    username = (username or "").strip()
+    if not username or not password:
+        return None
+    if username == ADMIN_USERNAME:
+        if ADMIN_PASSWORD and secrets.compare_digest(password, ADMIN_PASSWORD):
+            return load_officer(username)
+        return None
+    officer = load_officer(username)
+    if officer and check_password_hash(officer.pop("password_hash"), password):
+        return officer
+    return None
+
+
+def load_officer(username):
+    """An officer by username (active only), or the administrator."""
+    if username == ADMIN_USERNAME:
+        return {"username": ADMIN_USERNAME, "full_name": "Department administrator",
+                "blocks": list(BLOCKS), "superuser": True}
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT username, full_name, blocks, password_hash FROM officers "
+                "WHERE username = %s AND active", (username,))
+    row = cur.fetchone()
+    cur.close(); conn.close()
+    if not row:
+        return None
+    return {"username": row[0], "full_name": row[1], "blocks": list(row[2]),
+            "password_hash": row[3], "superuser": False}
+
+
+def decide_application(cur, app_id, officer, decision, reason_code="", note="",
+                       channel_note=""):
+    """Approve or reject one PENDING application for `officer`. Returns (ok, message).
+
+    Rules, the same on every channel:
+    - only a pending application, only in one of the officer's blocks;
+    - a rejection needs a reason from REJECT_REASONS (OTHER needs a note);
+    - an applicant who is under the minimum age today cannot be approved.
+    Recorded against the officer's username, with the reason in the audit trail.
+    The caller commits.
+    """
+    if decision not in ("APPROVED", "REJECTED"):
+        return False, "decision must be APPROVED or REJECTED"
+    note = (note or "").strip()[:300]
+    reason_code = (reason_code or "").strip().upper()
+    if decision == "REJECTED":
+        if reason_code not in REJECT_REASONS:
+            return False, ("a rejection needs a reason, one of: "
+                           + ", ".join(REJECT_REASONS))
+        if reason_code == "OTHER" and not note:
+            return False, "explain the reason in the note when the reason is OTHER"
+    else:
+        reason_code = ""
+    cur.execute("SELECT application_no, block, status, dob FROM applications "
+                "WHERE id = %s FOR UPDATE", (app_id,))
+    row = cur.fetchone()
+    if not row:
+        return False, "no such application"
+    app_no, block, status, dob = row
+    if block not in officer["blocks"]:
+        return False, "application %s is in %s block, which is not one of your blocks" \
+            % (app_no, block)
+    if status != "PENDING":
+        return False, "application %s is %s; only a pending application can be decided" \
+            % (app_no, status)
+    if decision == "APPROVED" and (dob is None or age_on(dob, now_ist().date()) < MIN_AGE):
+        return False, ("application %s cannot be approved: the applicant is under %d "
+                       "today" % (app_no, MIN_AGE))
+    cur.execute("UPDATE applications SET status = %s, decided_at = %s, decided_by = %s "
+                "WHERE id = %s", (decision, now_ist(), officer["username"], app_id))
+    text = REJECT_REASONS[reason_code] if reason_code else ""
+    if note:
+        text = (text + ". " if text else "") + note
+    if channel_note:
+        text = (text + " " if text else "") + "(" + channel_note + ")"
+    cur.execute("INSERT INTO audit_log (application_id, action, actor, note, at, reason_code) "
+                "VALUES (%s, %s, %s, %s, %s, %s)",
+                (app_id, decision, "officer:%s" % officer["username"], text[:500], now_ist(),
+                 reason_code or None))
+    word = "approved" if decision == "APPROVED" else "rejected"
+    sms = "Sewa Setu: your pension application %s has been %s." % (app_no, word)
+    if reason_code:
+        sms += " Reason: %s." % REJECT_REASONS[reason_code]
+    cur.execute("SELECT mobile FROM applications WHERE id = %s", (app_id,))
+    send_sms(cur.fetchone()[0], sms)
+    return True, "Application %s %s." % (app_no, word)
+
+
+# ---------------------------------------------------------------------------
+# Admin pages (department administrator and block officers)
+# ---------------------------------------------------------------------------
+
+def current_officer():
+    if not session.get("admin"):
+        return None
+    return {"username": session.get("admin_user"), "full_name": session.get("admin_name"),
+            "blocks": session.get("admin_blocks") or [],
+            "superuser": bool(session.get("admin_superuser"))}
+
 
 @app.route("/admin", methods=["GET", "POST"])
 def admin_login():
     if request.method == "POST":
-        if (ADMIN_PASSWORD and request.form.get("username") == ADMIN_USERNAME and
-                request.form.get("password") == ADMIN_PASSWORD):
+        officer = authenticate_officer(request.form.get("username"),
+                                       request.form.get("password"))
+        if officer:
+            session.clear()
             session["logged_in"] = True
             session["admin"] = True
-            session["admin_user"] = ADMIN_USERNAME
+            session["admin_user"] = officer["username"]
+            session["admin_name"] = officer["full_name"]
+            session["admin_blocks"] = officer["blocks"]
+            session["admin_superuser"] = officer["superuser"]
             return redirect(url_for("admin_dashboard"))
         flash("Invalid credentials.")
     return render_template("admin_login.html")
 
 
+@app.route("/admin/logout")
+def admin_logout():
+    session.clear()
+    return redirect(url_for("admin_login"))
+
+
 @app.route("/admin/dashboard")
 def admin_dashboard():
-    if not session.get("admin"):
+    officer = current_officer()
+    if not officer:
         return redirect(url_for("admin_login"))
+    blocks = officer["blocks"]
     conn = get_db()
     cur = conn.cursor()
-    cur.execute("SELECT status, count(*) FROM applications GROUP BY status")
+    cur.execute("SELECT status, count(*) FROM applications WHERE block = ANY(%s) "
+                "GROUP BY status", (blocks,))
     by_status = cur.fetchall()
     cur.execute("SELECT count(*) FROM applications WHERE status = 'PENDING' "
-                "AND submitted_at < %s", (now_ist() - timedelta(days=SLA_DAYS),))
+                "AND block = ANY(%s) AND submitted_at < %s",
+                (blocks, now_ist() - timedelta(days=SLA_DAYS)))
     overdue = cur.fetchone()[0]
     cur.execute("SELECT block, count(*) FROM applications WHERE status = 'PENDING' "
-                "GROUP BY block ORDER BY count(*) DESC")
+                "AND block = ANY(%s) GROUP BY block ORDER BY count(*) DESC", (blocks,))
     by_block = cur.fetchall()
     cur.close(); conn.close()
     return render_template("admin_dashboard.html", by_status=by_status,
-                           overdue=overdue, by_block=by_block, sla=SLA_DAYS)
+                           overdue=overdue, by_block=by_block, sla=SLA_DAYS, officer=officer)
 
 
 @app.route("/admin/applications")
 def admin_list():
-    if not session.get("admin"):
+    officer = current_officer()
+    if not officer:
         return redirect(url_for("admin_login"))
     status = request.args.get("status", "PENDING")
     mobile = request.args.get("mobile", "").strip()
-    page = int(request.args.get("page", 1))
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+    except ValueError:
+        page = 1
     conn = get_db()
     cur = conn.cursor()
     if mobile:
         cur.execute("SELECT id, application_no, applicant_name, mobile, block, status, "
-                    "submitted_at FROM applications WHERE mobile = %s ORDER BY submitted_at ASC",
-                    (mobile,))
+                    "submitted_at FROM applications WHERE mobile = %s AND block = ANY(%s) "
+                    "ORDER BY submitted_at ASC", (mobile, officer["blocks"]))
         status = "mobile %s" % mobile
     else:
         cur.execute("SELECT id, application_no, applicant_name, mobile, block, status, "
-                    "submitted_at FROM applications WHERE status = %s "
+                    "submitted_at FROM applications WHERE status = %s AND block = ANY(%s) "
                     "ORDER BY submitted_at ASC LIMIT 50 OFFSET %s",
-                    (status, (page - 1) * 50))
+                    (status, officer["blocks"], (page - 1) * 50))
     rows = cur.fetchall()
     cur.close(); conn.close()
     return render_template("admin_list.html", rows=rows, status=status, page=page, mobile=mobile)
@@ -772,14 +911,16 @@ def admin_list():
 
 @app.route("/admin/application/<int:app_id>")
 def admin_view(app_id):
-    if not session.get("admin"):
+    officer = current_officer()
+    if not officer:
         return redirect(url_for("admin_login"))
     conn = get_db()
     cur = conn.cursor()
     cur.execute("SELECT application_no, applicant_name, mobile, dob, gender, "
                 "marital_status, village, block, bank_account, ifsc, doc_path, "
-                "status, submitted_at, decided_at, decided_by "
-                "FROM applications WHERE id = %s", (app_id,))
+                "status, submitted_at, decided_at, decided_by, channel "
+                "FROM applications WHERE id = %s AND block = ANY(%s)",
+                (app_id, officer["blocks"]))
     row = cur.fetchone()
     if not row:
         cur.close(); conn.close()
@@ -788,38 +929,36 @@ def admin_view(app_id):
                 "WHERE application_id = %s ORDER BY at ASC", (app_id,))
     audit = cur.fetchall()
     cur.close(); conn.close()
-    return render_template("admin_view.html", a=row, app_id=app_id, audit=audit)
+    return render_template("admin_view.html", a=row, app_id=app_id, audit=audit,
+                           reasons=REJECT_REASONS)
 
 
-def _admin_decide(app_id, new_status, note):
-    """Approve/reject a PENDING application, recording who decided and when."""
-    if not session.get("admin"):
+def _admin_decide(app_id, decision):
+    officer = current_officer()
+    if not officer:
         abort(403)
-    actor = session.get("admin_user", ADMIN_USERNAME)
     conn = get_db()
     cur = conn.cursor()
-    cur.execute("UPDATE applications SET status = %s, decided_at = %s, decided_by = %s "
-                "WHERE id = %s AND status = 'PENDING' RETURNING application_no",
-                (new_status, now_ist(), actor, app_id))
-    row = cur.fetchone()
-    if row:
-        write_audit(cur, app_id, new_status, "admin:%s" % actor, note)
+    ok, message = decide_application(cur, app_id, officer, decision,
+                                     request.form.get("reason_code", ""),
+                                     request.form.get("note", ""))
+    if ok:
         conn.commit()
-        flash("Application %s %s." % (row[0], new_status.lower()))
     else:
-        flash("Only a pending application can be decided.")
+        conn.rollback()
     cur.close(); conn.close()
+    flash(message if ok else "Not saved: " + message + ".")
     return redirect(url_for("admin_view", app_id=app_id))
 
 
 @app.route("/admin/approve/<int:app_id>", methods=["POST"])
 def admin_approve(app_id):
-    return _admin_decide(app_id, "APPROVED", request.form.get("note", ""))
+    return _admin_decide(app_id, "APPROVED")
 
 
 @app.route("/admin/reject/<int:app_id>", methods=["POST"])
 def admin_reject(app_id):
-    return _admin_decide(app_id, "REJECTED", request.form.get("note", ""))
+    return _admin_decide(app_id, "REJECTED")
 
 
 from oauth import oauth as _oauth_blueprint   # noqa: E402  (needs the definitions above)
