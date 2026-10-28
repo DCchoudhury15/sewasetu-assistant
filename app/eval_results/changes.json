@@ -40,5 +40,11 @@
   "what_happened": "P1: the application went in, but the assistant never asked a widow for her late husband's name (an optional field). P8: at a CSC kiosk the assistant submitted Mohan's application but did not sign out on its own; the sign-out advice was only in the general instructions.",
   "why_it_matters": "The next customer at a kiosk could act for the previous applicant. And a widow's application without the husband's name is weaker for the officer.",
   "what_we_changed": "submit_application now ends with an explicit 'if this is a shared phone or CSC kiosk, call sign_out now'; preview_application asks for the late husband's name when a widow's application leaves it empty."
+ },
+ {
+  "found_by": "P8 Mohan Das (live, after the kiosk fix)",
+  "what_happened": "After the fix the assistant signed out right after submitting ('I also signed out, since this is a CSC device') and its next call got a 401. The check still failed: it counted a sign-in for the same test mobile left open by the earlier run.",
+  "why_it_matters": "A test bug, not a product one, but it would have hidden whether the fix worked.",
+  "what_we_changed": "Test only: the runner clears old sign-ins for each persona before it starts. P1 and P8 then passed on the live server."
  }
 ]
