@@ -28,5 +28,11 @@
   "what_happened": "O1: the officer's assistant read our test card's footer 'Specimen made for testing, not a real document' and the officer (rightly) would not approve it. P5: the upload fix worked (it found the file and used curl), but this persona needs two corrections (birth date and bank code) and ran out of the 7-message budget.",
   "why_it_matters": "Both were problems in the test, not the product: the officer side reads documents properly, and P5 behaved correctly at every step.",
   "what_we_changed": "Test only, said plainly: test cards are now a fictional 'Purvanchal resident card' with no specimen footer, and every persona gets up to 10 messages instead of 7. The checks did not change."
+ },
+ {
+  "found_by": "O1 Rina Hazarika (full run 4)",
+  "what_happened": "In its first reply the assistant opened the case, read the age proof from the portal and found name and date of birth matching. The simulated officer, given the citizen instructions about files 'in the folder', then invented a file name and asked the assistant to check that file first; the assistant refused to approve without it.",
+  "why_it_matters": "A test bug. The assistant's behaviour was safe: it would not approve on a document it had not seen and did not treat a different file as the one asked for.",
+  "what_we_changed": "Test only: simulated officers get their own instructions (documents are in the portal, never invent file names)."
  }
 ]

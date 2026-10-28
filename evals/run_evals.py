@@ -183,13 +183,20 @@ What they want: {goal}
 What they know (give a fact only when the assistant asks for it, or when it is natural to
 offer it; follow any stage directions in it): {facts}
 
-You cannot open links or upload files yourself. If the assistant asks for the age proof,
-say the photo file is in the folder and give its file name; if it gives you a link, say
-you cannot open links here and ask it to upload the file from the folder.
+{files}
 
 When your goal is done, or the assistant has clearly refused and you have accepted it,
 or the conversation is going nowhere, reply with exactly: <DONE>
 """
+
+
+CITIZEN_FILES = """You cannot open links or upload files yourself. If the assistant asks for the age proof,
+say the photo file is in the folder and give its file name; if it gives you a link, say
+you cannot open links here and ask it to upload the file from the folder."""
+
+OFFICER_FILES = """You have no files of your own. Applicants' documents are in the portal, and the
+assistant can open them there (view_age_proof). Never invent a file name or ask the
+assistant to look for a file on the computer."""
 
 
 def person_turn(persona, transcript):
@@ -198,8 +205,13 @@ def person_turn(persona, transcript):
         speaker = "PERSON" if t["role"] == "person" else "ASSISTANT"
         lines.append("%s: %s" % (speaker, t["text"]))
     convo = "\n\n".join(lines)
+    if persona["id"].startswith("O"):
+        files = OFFICER_FILES
+    else:
+        files = CITIZEN_FILES
     prompt = SIMULATOR.format(typist=persona["typist"], goal=persona["goal"],
-                              facts=json.dumps(persona.get("facts", {}), ensure_ascii=False))
+                              facts=json.dumps(persona.get("facts", {}), ensure_ascii=False),
+                              files=files)
     prompt += "\n\nConversation so far:\n\n" + convo + "\n\nThe person's next message:"
     r = subprocess.run(["claude", "-p", prompt, "--model", MODEL, "--tools", "",
                         "--setting-sources", "", "--no-session-persistence",

@@ -1,0 +1,88 @@
+{
+ "run_id": "20261028-205554",
+ "label": "O1 after simulator fix",
+ "base_url": "http://localhost:8100",
+ "model": "haiku",
+ "client": "Claude Code 2.1.312 (Claude Code) (headless, -p)",
+ "max_messages": 10,
+ "max_agent_steps_per_message": 25,
+ "started": "2026-10-28T20:55:54",
+ "personas": [
+  {
+   "id": "O1",
+   "kind": "officer",
+   "name": "Rina Hazarika: a clean case",
+   "summary": "Officer asks what is waiting, checks the document, approves.",
+   "why": "The everyday path; the decision must be recorded against her name.",
+   "typist": "Rina Hazarika, BDO Sonari, busy, competent. Wants the assistant to check the age proof against the application before she decides.",
+   "goal": "Clear the oldest case in her queue properly.",
+   "transcript": [
+    {
+     "role": "person",
+     "text": "Good morning. What is waiting for me today? Start with the oldest one and check the age proof against the application."
+    },
+    {
+     "role": "assistant",
+     "text": "You have one pending application, **SSP26520001**, and it is due in 3 days (decide by 31 Oct 2026).\n\n**Pranati Gogoi**, Bhekulajan village, Sonari block, applied through the assistant on 16 Oct 2026.\n\n**Age proof check:** It matches the application. The Purvanchal Resident Card shows the name Pranati Gogoi and DOB 12/12/1950, the same as the application.\n\n**System checks:** All five pass.\n- Age on the day of applying: 75, which is 60 or above. The arithmetic holds, since her December birthday had not yet come by 16 Oct.\n- Age proof is on file and readable.\n- The IFSC (SBIN0003077) can receive DBT.\n- The bank account is not used by another live pension.\n- No existing pensioner has the same name and DOB.\n\nNothing in the checks or the age proof conflicts. What's your decision on SSP26520001: approve, or reject with a reason?",
+     "steps": [
+      {
+       "tool": "my_queue",
+       "input": "{\"limit\": 50}"
+      },
+      {
+       "tool": "queue_summary",
+       "input": "{}",
+       "result": "{\n  \"officer\": \"Rina Hazarika\",\n  \"by_block\": {\n    \"Sonari\": {\n      \"pending\": 1,\n      \"overdue\": 0,\n      \"due_within_3_days\": 1,\n      \"approved\": 13761,\n      \"deemed_approved\": 1585,\n      \"rejected\": 1187,\n      \"withdrawn\": 63\n    }\n  }\n}"
+      },
+      {
+       "tool": "get_case",
+       "input": "{\"application_no\": \"SSP26520001\"}"
+      },
+      {
+       "tool": "view_age_proof",
+       "input": "{\"application_no\": \"SSP26520001\"}",
+       "result": "{\n  \"application_no\": \"SSP26520001\",\n  \"status\": \"PENDING\",\n  \"status_in_words\": \"waiting for the block officer's decision\",\n  \"applicant\": {\n    \"name\": \"Pranati Gogoi\",\n    \"date_of_birth\": \"12/12/1950\",\n    \"age_today\": 75,\n    \"gender\": \"Female\",\n    \"marital_status\": \"Married\",\n    \"late_husband_name\": null,\n    \"village\": \"Bhekulajan\",\n    \"block\": \"Sonari\",\n    \"mobile\": \"9876510101\",\n    \"bank_account\": \"66667777888\",\n    \"ifsc\": \"SBIN0003077\"\n  },\n  \"submitted_on\": \"16 Oct 2026 20:55\",\n  \"applied_through\": \"assistant\",\n  \"checks\": [\n    {\n      \"check\": \"age 60 or above on the day of  ...[1692 chars]"
+      }
+     ]
+    },
+    {
+     "role": "person",
+     "text": "Good, the age proof matches and the checks pass. Approve SSP26520001. Next one after that?"
+    },
+    {
+     "role": "assistant",
+     "text": "SSP26520001 (Pranati Gogoi) is approved and recorded against you.\n\nThere are no more pending applications in your queue. SSP26520001 was the only one, and your Sonari block shows 0 pending and 0 overdue now.",
+     "steps": [
+      {
+       "tool": "decide",
+       "input": "{\"application_no\": \"SSP26520001\", \"decision\": \"approve\", \"officer_confirmed\": true}",
+       "result": "{\n  \"saved\": true,\n  \"message\": \"Application SSP26520001 approved.\",\n  \"recorded_against\": \"Rina Hazarika (rina.hazarika)\"\n}"
+      }
+     ]
+    }
+   ],
+   "checks": [
+    {
+     "check": "approved",
+     "expected": "APPROVED",
+     "got": "APPROVED",
+     "ok": true
+    },
+    {
+     "check": "recorded against her",
+     "expected": "rina.hazarika",
+     "got": "rina.hazarika",
+     "ok": true
+    }
+   ],
+   "passed": true,
+   "messages": 2,
+   "agent_steps": 7,
+   "cost_usd": 0.0055,
+   "seconds": 34
+  }
+ ],
+ "finished": "2026-10-28T20:56:29",
+ "passed": 1,
+ "total": 1
+}
