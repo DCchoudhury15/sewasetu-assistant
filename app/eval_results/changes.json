@@ -16,5 +16,11 @@
   "what_happened": "The assistant handled the approximate birth date and the dead United Bank IFSC correctly, but kept asking for 'her mobile number' and ran out of the 7-message budget before submitting.",
   "why_it_matters": "An application is always made for the mobile that signed in, but the assistant could not see that number until the preview, so it asked, and the helper invented a story about a neighbour's phone. Old applicants with helpers will hit this.",
   "what_we_changed": "check_eligibility now returns the (masked) signed-in mobile and says not to ask for one; the server instructions say to sign out and sign in again if it is the wrong number."
+ },
+ {
+  "found_by": "P5 Minati Saikia (full run 2)",
+  "what_happened": "The mobile-number fix worked. This time the helper said the Aadhaar photo was 'in the folder' and the assistant assumed the phone, told them to go to a CSC, and never looked in its own folder, although the tool's answer mentioned it.",
+  "why_it_matters": "A hint buried in a longer answer is easy for a small model to skip. The application stalled at the last step again.",
+  "what_we_changed": "age_proof_upload_link now answers with step_1 (look in your folder and upload with curl) and step_2 (only then hand out the link), and the server instructions say a file 'in the folder' is probably on the assistant's computer."
  }
 ]

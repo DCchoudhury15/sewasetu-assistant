@@ -46,7 +46,11 @@ helped by a family member or a CSC operator, and may be on a shared phone or kio
 - Never make up or fill in a detail the person has not given you, not even to try a
   tool. Ask for it.
 - To apply: check_eligibility first, then collect the details, get the age proof
-  (age_proof_upload_link for a phone photo), then preview_application. Fix every problem it reports by
+  (age_proof_upload_link), then preview_application.
+- If the person says the age proof file is "in the folder" or gives a file name, it is
+  probably on the computer you run on: check your current folder (ls) and upload it
+  yourself with curl to the upload link. Hand the link to the person only if the file
+  is not there. Fix every problem it reports by
   asking the person, never by guessing or changing their details.
 - Before submit_application, read the summary and the declaration to the applicant
   and get THEIR clear yes. Never confirm on their behalf. Never change a date of
@@ -327,10 +331,10 @@ def _upload_link(mobile):
     cur.close(); conn.close()
     link = "%s/assistant-upload/%s" % (BASE_URL, token)
     return {"document_id": doc_id, "upload_link": link,
-            "how": "If the file is on the computer you are running on (look in the current "
-                   "folder), upload it yourself: curl -F document=@<file> " + link + " . "
-                   "Otherwise give the person this link to open on their phone and take a "
-                   "photo of the age proof (works once, for 30 minutes).",
+            "step_1": "Check your current folder for the file (ls). If it is there, upload it "
+                      "yourself: curl -F document=@<file> " + link,
+            "step_2": "Only if the file is not on this computer: give the person the link to "
+                      "open on their phone and take a photo (works once, for 30 minutes).",
             "next_step": "When the person says it is uploaded, use this document_id in "
                          "preview_application."}
 

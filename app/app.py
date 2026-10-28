@@ -442,10 +442,18 @@ def load_eval_runs():
 @app.route("/eval-dashboard")
 def eval_dashboard():
     runs = load_eval_runs()
+    # By default show the newest run that played every persona; a run of a few
+    # personas (checking one fix) is still listed and can be opened.
+    most = 0
+    for run in runs:
+        most = max(most, len(run["personas"]))
     chosen = None
     wanted = request.args.get("run")
     for run in runs:
-        if wanted is None or run["run_id"] == wanted:
+        if wanted is not None and run["run_id"] == wanted:
+            chosen = run
+            break
+        if wanted is None and len(run["personas"]) == most:
             chosen = run
             break
     changes = []
