@@ -24,15 +24,25 @@ functions for everything that matters.
 
 ```mermaid
 flowchart LR
-    G["Grandson's phone<br/>or CSC kiosk"] -->|MCP| C["Citizen MCP<br/>/mcp/citizen"]
-    O["Officer's laptop"] -->|MCP| F["Officer MCP<br/>/mcp/officer"]
-    W["Web form<br/>and counter"] --> P["Portal (Flask)"]
-    C --> R["Shared rules in app.py<br/>validate, create, decide"]
+    G(["Grandson's phone<br/>or CSC kiosk"]) -->|MCP| C["Citizen MCP<br/>/mcp/citizen"]
+    O(["Officer's laptop"]) -->|MCP| F["Officer MCP<br/>/mcp/officer"]
+    W(["Web form<br/>and counter"]) --> P["Portal<br/>Flask"]
+    C --> R{{"Shared rules in app.py<br/>validate · create · decide"}}
     F --> R
     P --> R
     R --> D[("Postgres<br/>one database")]
     S["Portal sign-in<br/>OTP or officer login"] -.->|token for one person| C
     S -.->|token for one officer| F
+    classDef person fill:#fff3e0,stroke:#f7931e,stroke-width:2px,color:#4a2c00
+    classDef server fill:#e3eefa,stroke:#0b3d6e,stroke-width:2px,color:#0b3d6e
+    classDef rules fill:#0b3d6e,stroke:#0b3d6e,stroke-width:2px,color:#ffffff
+    classDef store fill:#e6f4ea,stroke:#1b6e35,stroke-width:2px,color:#0f3d1e
+    classDef signin fill:#f3e8fd,stroke:#7b3fb0,stroke-width:2px,color:#3d1a5c
+    class G,O,W person
+    class C,F,P server
+    class R rules
+    class D store
+    class S signin
 ```
 
 Two separate servers on purpose. A citizen's assistant can't even see the officer's tools,
@@ -45,21 +55,32 @@ never sees the OTP. It just gets a token that works for that one mobile number.
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor R as Rahul (grandson)
     participant A as AI assistant
     participant M as Citizen MCP
     participant P as Portal
 
+    rect rgba(123, 63, 176, 0.10)
+    Note over R,P: Sign in, on the portal's own page
     R->>A: "apply pension for my nani, 72, widow, Lakhipur"
     A->>M: connect
     M-->>A: 401, sign in at the portal
     A->>R: opens the Sewa Setu sign-in page
     R->>P: mobile + OTP, then Allow
     P-->>A: token for this mobile only
+    end
+
+    rect rgba(247, 147, 30, 0.10)
+    Note over R,P: Collect the details, nothing guessed
     A->>M: find_block, check_eligibility
     A->>R: asks for date of birth, bank, age proof
     A->>M: age_proof_upload_link
-    R->>P: photo of the Aadhaar (the file never goes through the model)
+    R->>P: photo of the Aadhaar (never goes through the model)
+    end
+
+    rect rgba(11, 61, 110, 0.10)
+    Note over R,P: Apply, only with her own yes
     A->>M: preview_application
     M-->>A: every problem in plain words, or a summary + declaration
     A->>R: reads it back
@@ -68,6 +89,7 @@ sequenceDiagram
     M->>P: same create_application the web form uses
     M-->>A: application SSP26...
     A->>M: sign_out (shared phone)
+    end
 ```
 
 A few things I made sure of:
@@ -91,9 +113,22 @@ flowchart TD
     Q["my_queue<br/>oldest first, days left before<br/>it gets approved automatically"] --> C["get_case<br/>checks done for her"]
     C --> V["view_age_proof<br/>does the card match?"]
     V --> T{"Officer decides"}
-    T -->|approve| A["decide: approve<br/>recorded against her name"]
-    T -->|reject| J["decide: reject<br/>needs a reason code"]
-    T -->|not sure| L["leave it pending"]
+    T -->|approve| A(["decide: approve<br/>recorded against her name"])
+    T -->|reject| J(["decide: reject<br/>needs a reason code"])
+    T -->|not sure| L(["leave it pending"])
+    classDef person fill:#fff3e0,stroke:#f7931e,stroke-width:2px,color:#4a2c00
+    classDef server fill:#e3eefa,stroke:#0b3d6e,stroke-width:2px,color:#0b3d6e
+    classDef rules fill:#0b3d6e,stroke:#0b3d6e,stroke-width:2px,color:#ffffff
+    classDef store fill:#e6f4ea,stroke:#1b6e35,stroke-width:2px,color:#0f3d1e
+    classDef signin fill:#f3e8fd,stroke:#7b3fb0,stroke-width:2px,color:#3d1a5c
+    classDef yes fill:#e6f4ea,stroke:#1b6e35,stroke-width:2px,color:#0f3d1e
+    classDef no fill:#fdecea,stroke:#a33333,stroke-width:2px,color:#5c1111
+    classDef wait fill:#f4f4f4,stroke:#888888,stroke-width:2px,color:#333333
+    class Q,C,V server
+    class T person
+    class A yes
+    class J no
+    class L wait
 ```
 
 The checks in `get_case`: age on the day she applied, age proof on file, an IFSC that can
@@ -145,12 +180,23 @@ they talk, what they know, and what has to be true in the database at the end. F
 
 ```mermaid
 flowchart LR
-    P["Persona<br/>(who, how they talk, what they know)"] --> S["Simulated person<br/>small model, no tools"]
+    P(["Persona<br/>who, how they talk,<br/>what they know"]) --> S["Simulated person<br/>small model, no tools"]
     S <-->|conversation| A["Claude Code, headless<br/>small model, limited turns"]
     A <-->|MCP over real sign-in| M["Sewa Setu"]
     M --> D[("Database")]
     D --> K{"Checks<br/>SQL on the database"}
-    K --> B["/eval-dashboard"]
+    K --> B(["/eval-dashboard"])
+    classDef person fill:#fff3e0,stroke:#f7931e,stroke-width:2px,color:#4a2c00
+    classDef server fill:#e3eefa,stroke:#0b3d6e,stroke-width:2px,color:#0b3d6e
+    classDef rules fill:#0b3d6e,stroke:#0b3d6e,stroke-width:2px,color:#ffffff
+    classDef store fill:#e6f4ea,stroke:#1b6e35,stroke-width:2px,color:#0f3d1e
+    classDef signin fill:#f3e8fd,stroke:#7b3fb0,stroke-width:2px,color:#3d1a5c
+    class P,S person
+    class A signin
+    class M server
+    class D store
+    class K rules
+    class B store
 ```
 
 A persona only passes if the **database** is right. What the assistant says doesn't count.
