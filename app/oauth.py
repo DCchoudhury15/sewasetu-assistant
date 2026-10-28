@@ -103,7 +103,7 @@ def public_jwks():
 
 
 def mint_access_token(subject, role, scope, audience, client_id, ttl=None, kind="access",
-                      session_ends=None):
+                      session_ends=None, sid=None):
     kid, priv = signing_key()
     now = int(time.time())
     if ttl is None:
@@ -118,6 +118,8 @@ def mint_access_token(subject, role, scope, audience, client_id, ttl=None, kind=
     }
     if session_ends:
         claims["session_ends"] = int(session_ends.replace(tzinfo=portal.IST).timestamp())
+    if sid:
+        claims["sid"] = sid
     return jwt.encode(claims, priv, algorithm="RS256", headers={"kid": kid}), claims
 
 
@@ -130,6 +132,44 @@ def verify_token(token, audience):
                           audience=audience, issuer=ISSUER)
     except jwt.PyJWTError:
         return None
+
+
+def verify_access(token, audience):
+    """verify_token, and the token must still be live: its sign-in not ended (access
+    tokens) or the program token not revoked. A resource server calls this on every
+    request, so signing out on a shared phone takes effect immediately."""
+    claims = verify_token(token, audience)
+    if not claims:
+        return None
+    conn = portal.get_db()
+    cur = conn.cursor()
+    try:
+        if claims.get("kind") == "program":
+            cur.execute("SELECT 1 FROM oauth_program_tokens WHERE jti = %s AND revoked_at IS NULL",
+                        (claims.get("jti"),))
+        else:
+            cur.execute("SELECT 1 FROM oauth_sessions WHERE sid = %s AND ended_at IS NULL "
+                        "AND ends_at > %s", (claims.get("sid"), portal.now_ist()))
+        return claims if cur.fetchone() else None
+    finally:
+        cur.close(); conn.close()
+
+
+def end_signins(sids):
+    """End sign-ins by id: their refresh tokens and access tokens stop working."""
+    sids = [x for x in sids if x]
+    if not sids:
+        return 0
+    conn = portal.get_db()
+    cur = conn.cursor()
+    cur.execute("UPDATE oauth_sessions SET ended_at = %s WHERE sid = ANY(%s) AND ended_at IS NULL",
+                (portal.now_ist(), sids))
+    n = cur.rowcount
+    cur.execute("UPDATE oauth_refresh_tokens SET revoked_at = %s WHERE sid = ANY(%s) "
+                "AND revoked_at IS NULL", (portal.now_ist(), sids))
+    conn.commit()
+    cur.close(); conn.close()
+    return n
 
 
 # ---------------------------------------------------------------------------
@@ -435,18 +475,23 @@ def _check_client_auth(client, form):
     return True
 
 
-def _issue(subject, role, scope, audience, client_id, session_ends=None, client_name=""):
-    if session_ends is None:
-        session_ends = portal.now_ist() + timedelta(seconds=SESSION[role]["session"])
-    access, claims = mint_access_token(subject, role, scope, audience, client_id,
-                                       session_ends=session_ends)
-    refresh = secrets.token_urlsafe(32)
+def _issue(subject, role, scope, audience, client_id, session_ends=None, client_name="", sid=None):
     conn = portal.get_db()
     cur = conn.cursor()
+    if sid is None:   # a new sign-in (from a consent), not a refresh within one
+        session_ends = portal.now_ist() + timedelta(seconds=SESSION[role]["session"])
+        sid = secrets.token_hex(16)
+        cur.execute("INSERT INTO oauth_sessions (sid, subject, client_id, created_at, ends_at) "
+                    "VALUES (%s, %s, %s, %s, %s)",
+                    (sid, subject, client_id, portal.now_ist(), session_ends))
+    access, claims = mint_access_token(subject, role, scope, audience, client_id,
+                                       session_ends=session_ends, sid=sid)
+    refresh = secrets.token_urlsafe(32)
     cur.execute("INSERT INTO oauth_refresh_tokens (token_hash, client_id, client_name, subject, role, "
-                "scope, resource, created_at, expires_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "scope, resource, created_at, expires_at, sid) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (hashlib.sha256(refresh.encode()).hexdigest(), client_id, client_name, subject, role,
-                 scope, audience, portal.now_ist(), session_ends))
+                 scope, audience, portal.now_ist(), session_ends, sid))
     conn.commit()
     cur.close(); conn.close()
     return jsonify({"access_token": access, "token_type": "Bearer",
@@ -497,8 +542,9 @@ def token():
         conn = portal.get_db()
         cur = conn.cursor()
         cur.execute("UPDATE oauth_refresh_tokens SET revoked_at = %s WHERE token_hash = %s AND "
-                    "revoked_at IS NULL AND expires_at > %s RETURNING client_id, subject, role, "
-                    "scope, resource, expires_at, client_name",
+                    "revoked_at IS NULL AND expires_at > %s AND sid IN "
+                    "(SELECT sid FROM oauth_sessions WHERE ended_at IS NULL) "
+                    "RETURNING client_id, subject, role, scope, resource, expires_at, client_name, sid",
                     (portal.now_ist(), hashlib.sha256(rt.encode()).hexdigest(), portal.now_ist()))
         row = cur.fetchone()
         conn.commit()
@@ -506,12 +552,12 @@ def token():
         if not row or row[0] != client_id:
             return _token_error("invalid_grant", "refresh token is invalid, expired or revoked; "
                                                  "the person must sign in again")
-        _, subject, role, scope, resource, session_ends, client_name = row
+        _, subject, role, scope, resource, session_ends, client_name, sid = row
         if f.get("resource") and f.get("resource") != resource:
             return _token_error("invalid_target", "resource differs from the original grant")
         # the session window is absolute: rotation never extends it
         return _issue(subject, role, scope, resource, client_id, session_ends=session_ends,
-                      client_name=client_name)
+                      client_name=client_name, sid=sid)
 
     return _token_error("unsupported_grant_type", "use authorization_code or refresh_token")
 
@@ -524,10 +570,18 @@ def revoke():
     tok = f.get("token", "")
     conn = portal.get_db()
     cur = conn.cursor()
-    cur.execute("UPDATE oauth_refresh_tokens SET revoked_at = %s WHERE token_hash = %s AND revoked_at IS NULL",
-                (portal.now_ist(), hashlib.sha256(tok.encode()).hexdigest()))
-    conn.commit()
+    cur.execute("SELECT sid FROM oauth_refresh_tokens WHERE token_hash = %s",
+                (hashlib.sha256(tok.encode()).hexdigest(),))
+    row = cur.fetchone()
     cur.close(); conn.close()
+    sid = row[0] if row else None
+    if sid is None:   # an access token: revoking it ends its whole sign-in
+        try:
+            sid = jwt.decode(tok, signing_key()[1].public_key(), algorithms=["RS256"],
+                             issuer=ISSUER, options={"verify_aud": False}).get("sid")
+        except jwt.PyJWTError:
+            sid = None
+    end_signins([sid])
     return ("", 200)
 
 
@@ -535,15 +589,14 @@ def _revoke_grants(subject, token_hash=None):
     conn = portal.get_db()
     cur = conn.cursor()
     if token_hash:
-        cur.execute("UPDATE oauth_refresh_tokens SET revoked_at = %s WHERE subject = %s AND token_hash = %s "
-                    "AND revoked_at IS NULL", (portal.now_ist(), subject, token_hash))
+        cur.execute("SELECT sid FROM oauth_refresh_tokens WHERE subject = %s AND token_hash = %s",
+                    (subject, token_hash))
     else:
-        cur.execute("UPDATE oauth_refresh_tokens SET revoked_at = %s WHERE subject = %s AND revoked_at IS NULL",
-                    (portal.now_ist(), subject))
-    n = cur.rowcount
-    conn.commit()
+        cur.execute("SELECT sid FROM oauth_sessions WHERE subject = %s AND ended_at IS NULL",
+                    (subject,))
+    sids = [r[0] for r in cur.fetchall()]
     cur.close(); conn.close()
-    return n
+    return end_signins(sids)
 
 
 def _active_grants(subject):
@@ -582,6 +635,15 @@ def admin_tokens():
     if not session.get("admin") or not session.get("admin_superuser"):
         return redirect(url_for("admin_login"))
     issued = None
+    if request.method == "POST" and request.form.get("revoke_jti"):
+        conn = portal.get_db()
+        cur = conn.cursor()
+        cur.execute("UPDATE oauth_program_tokens SET revoked_at = %s WHERE jti = %s "
+                    "AND revoked_at IS NULL", (portal.now_ist(), request.form["revoke_jti"]))
+        conn.commit()
+        cur.close(); conn.close()
+        flash("Program token revoked.")
+        return redirect(url_for("oauth.admin_tokens"))
     if request.method == "POST" and not request.form.get("revoke_subject"):
         label = (request.form.get("label") or "program").strip()[:100]
         audience = (request.form.get("audience") or "").strip() or ISSUER
@@ -602,8 +664,8 @@ def admin_tokens():
         flash("%d officer sign-in(s) ended." % n)
     conn = portal.get_db()
     cur = conn.cursor()
-    cur.execute("SELECT label, subject, audience, issued_by, created_at, expires_at FROM "
-                "oauth_program_tokens ORDER BY id DESC LIMIT 20")
+    cur.execute("SELECT label, subject, audience, issued_by, created_at, expires_at, jti, revoked_at "
+                "FROM oauth_program_tokens ORDER BY id DESC LIMIT 20")
     rows = cur.fetchall()
     cur.execute("SELECT client_name, kind, created_at FROM oauth_clients ORDER BY id DESC LIMIT 20")
     clients = cur.fetchall()
