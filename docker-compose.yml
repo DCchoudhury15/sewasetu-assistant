@@ -1,3 +1,10 @@
+# Keep container logs small: the deployment runs unattended for weeks.
+x-logging: &small-logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: postgres:15
@@ -9,6 +16,8 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./app/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
       - ./seed/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql
+    logging: *small-logs
+    restart: unless-stopped
 
   caddy:
     image: caddy:2.10
@@ -24,6 +33,7 @@ services:
       - app
       - mcp-citizen
       - mcp-officer
+    logging: *small-logs
     restart: unless-stopped
 
   app:
@@ -46,6 +56,7 @@ services:
       # eval results shown at /eval-dashboard (written by evals/run_evals.py)
       - ./app/eval_results:/app/eval_results:ro
     # healthy once gunicorn answers, which is after migrate.py has run
+    logging: *small-logs
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/about')"]
       interval: 5s
@@ -69,6 +80,7 @@ services:
     volumes:
       - uploads:/var/sewasetu/uploads
       - applogs:/var/log/sewasetu
+    logging: *small-logs
     restart: unless-stopped
 
   # MCP server for block officers' assistants: /mcp/officer
@@ -85,6 +97,7 @@ services:
     volumes:
       - uploads:/var/sewasetu/uploads
       - applogs:/var/log/sewasetu
+    logging: *small-logs
     restart: unless-stopped
 
   scheduler:
@@ -99,6 +112,8 @@ services:
       - db
     volumes:
       - applogs:/var/log/sewasetu
+    logging: *small-logs
+    restart: unless-stopped
 
   smsgw:
     build: ./smsgw
@@ -106,6 +121,8 @@ services:
     # users via the app at /__gateway/ (so no second host port is needed)
     expose:
       - "8025"
+    logging: *small-logs
+    restart: unless-stopped
 
 volumes:
   caddy_data:
