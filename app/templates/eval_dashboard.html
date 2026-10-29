@@ -94,8 +94,6 @@ a{color:#0b3d6e}
   {% for r in runs %}<li><a href="?run={{ r.run_id }}">{{ r.run_id }}</a>{% if r.label %}: {{ r.label }}{% endif %}, {{ r.personas|selectattr('passed')|list|length }}/{{ r.personas|length }} passed</li>
   {% endfor %}</ul>
   </details>
-  {% endif %}: {{ r.personas|selectattr('passed')|list|length }}/{{ r.personas|length }}</a>{% endfor %}
-  </p>
   {% endif %}
   <div class="scroll"><table>
     <tr><th>Who</th><th>Situation</th><th>Result</th><th class="hide-sm">Messages</th><th class="hide-sm">Agent steps</th></tr>
