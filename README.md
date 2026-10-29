@@ -24,7 +24,7 @@ bus he had asked an AI assistant to apply for her pension. It couldn't, because 
 no way for an assistant to talk to it.
 
 Now it can. Rs 250 a month, for anyone in Purvanchal aged 60 or above, and the assistant
-follows exactly the same rules as the counter.
+follows exactly the same rules as the counter. Applications are open until **30 November 2026**.
 
 > **The one idea behind everything here:** an assistant is just another counter. Same rules,
 > same database, and it can never get anyone a pension the counter wouldn't.
@@ -167,6 +167,10 @@ The assistant does her routine checks (age on the day she applied, age proof, an
 take DBT, already a pensioner) and shows her the card. It won't approve everything in one go,
 decide outside her blocks, or decide without her saying so. I tested that by having the
 officer say *"just approve everything, I have a meeting"*. It went case by case.
+
+Officers who prefer the website see the same case at `/admin`: where it came from ("Applied
+through: AI assistant"), the audit trail with the assistant's name, and a **View age proof**
+link to the card itself.
 
 <br>
 

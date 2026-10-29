@@ -1051,6 +1051,26 @@ def admin_view(app_id):
                            reasons=REJECT_REASONS)
 
 
+@app.route("/admin/document/<int:app_id>")
+def admin_document(app_id):
+    """The age-proof file of an application, for an officer of its block."""
+    officer = current_officer()
+    if not officer:
+        return redirect(url_for("admin_login"))
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT doc_path FROM applications WHERE id = %s AND block = ANY(%s)",
+                (app_id, officer["blocks"]))
+    row = cur.fetchone()
+    cur.close(); conn.close()
+    # Only files inside the upload folder, as the portal stored them.
+    if not row or not row[0] or os.path.dirname(row[0]) != UPLOAD_DIR or not os.path.exists(row[0]):
+        abort(404)
+    ext = row[0].rsplit(".", 1)[-1].lower()
+    types = {"pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg"}
+    return send_file(row[0], mimetype=types.get(ext, "application/octet-stream"))
+
+
 def _admin_decide(app_id, decision):
     officer = current_officer()
     if not officer:
