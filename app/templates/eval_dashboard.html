@@ -33,6 +33,13 @@ white-space:pre-wrap;word-break:break-word}
 details summary{cursor:pointer;color:#0b3d6e;font-weight:bold;margin:8px 0}
 a{color:#0b3d6e}
 .runs a{margin-right:12px}
+.stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.stat{flex:1 1 150px;border:1px solid #dde;border-top:4px solid #0b3d6e;padding:10px 14px;background:#fafbfc}
+.stat.ok{border-top-color:#1b6e35}
+.stat.warm{border-top-color:#f7931e}
+.stat .n{font-size:28px;font-weight:bold;color:#0b3d6e}
+.stat.ok .n{color:#1b6e35}
+.stat .l{font-size:12px;color:#666}
 .scroll{overflow-x:auto}
 @media (max-width:640px){
   .wrap{padding:0 10px}
@@ -65,9 +72,15 @@ a{color:#0b3d6e}
 <div class="box"><p>No eval runs yet.</p></div>
 {% else %}
 <div class="box">
+  {% set passed = run.personas|selectattr('passed')|list|length %}
+  {% set citizens = run.personas|selectattr('kind', 'equalto', 'citizen')|list|length %}
+  <div class="stats">
+    <div class="stat ok"><div class="n big">{{ passed }} / {{ run.personas|length }}</div><div class="l">personas passed</div></div>
+    <div class="stat warm"><div class="n">{{ citizens }}</div><div class="l">citizens</div></div>
+    <div class="stat warm"><div class="n">{{ run.personas|length - citizens }}</div><div class="l">officer situations</div></div>
+    <div class="stat"><div class="n">{{ changes|length }}</div><div class="l">changes the evals led to</div></div>
+  </div>
   <div class="row">
-    <div><div class="big">{{ run.passed if run.passed is defined else run.personas|selectattr('passed')|list|length }} / {{ run.total if run.total is defined else run.personas|length }}</div>
-    <div class="muted">personas passed</div></div>
     <div class="muted">
       Run {{ run.run_id }}{% if run.label %} ({{ run.label }}){% endif %}<br>
       Client: {{ run.client }}; model: {{ run.model }}<br>
@@ -76,8 +89,12 @@ a{color:#0b3d6e}
     </div>
   </div>
   {% if runs|length > 1 %}
-  <p class="runs muted">All runs:
-  {% for r in runs %}<a href="?run={{ r.run_id }}">{{ r.run_id }}{% if r.label %} ({{ r.label }}){% endif %}: {{ r.personas|selectattr('passed')|list|length }}/{{ r.personas|length }}</a>{% endfor %}
+  <details class="muted"><summary>All {{ runs|length }} runs (the fixes in between are below)</summary>
+  <ul>
+  {% for r in runs %}<li><a href="?run={{ r.run_id }}">{{ r.run_id }}</a>{% if r.label %}: {{ r.label }}{% endif %}, {{ r.personas|selectattr('passed')|list|length }}/{{ r.personas|length }} passed</li>
+  {% endfor %}</ul>
+  </details>
+  {% endif %}: {{ r.personas|selectattr('passed')|list|length }}/{{ r.personas|length }}</a>{% endfor %}
   </p>
   {% endif %}
   <div class="scroll"><table>

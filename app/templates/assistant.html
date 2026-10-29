@@ -1,32 +1,70 @@
 {% extends "base.html" %}
 {% block content %}
+<style>
+.lead{font-size:16px;color:#333;margin-top:0}
+.chip{display:inline-block;background:#e3eefa;color:#0b3d6e;border-radius:14px;padding:3px 12px;
+margin:2px 4px 2px 0;font-size:13px;font-weight:bold}
+.addr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#f6f8fb;border:1px dashed #9db4cf;
+padding:10px 12px;margin:8px 0 4px}
+.addr code{font-size:14px;word-break:break-all;flex:1}
+.addr button{background:#0b3d6e;color:#fff;border:none;padding:6px 14px;cursor:pointer;font-size:13px}
+.steps-list{list-style:none;padding:0;margin:16px 0}
+.steps-list li{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px solid #eef0f3}
+.steps-list li:last-child{border-bottom:none}
+.num{flex:0 0 32px;height:32px;border-radius:50%;background:#f7931e;color:#fff;font-weight:bold;
+display:flex;align-items:center;justify-content:center;font-size:15px}
+.steps-list b{color:#0b3d6e}
+.ready{background:#fff7ea;border:1px solid #f1d9ad;padding:12px 16px;margin:14px 0}
+.ready ul{margin:6px 0 0;padding-left:20px}
+.cards{display:flex;gap:14px;flex-wrap:wrap;margin-top:18px}
+.card{flex:1 1 240px;border:1px solid #d7dbe0;border-top:4px solid #0b3d6e;padding:12px 16px}
+.card.safe{border-top-color:#1b6e35}
+.card h4{margin:0 0 6px;color:#0b3d6e}
+</style>
+
 <h2>Apply with an AI assistant</h2>
-<p>You can ask an AI assistant (such as Claude, or any assistant that supports MCP) to apply
-for the Old Age Pension for you or a family member, and to check the status later. It follows
-the same rules as this website and the block office counter.</p>
-<p><b>Open in these blocks:</b> {{ pilot|join(', ') }}. Other blocks apply on this website or at
-the block office.</p>
+<p class="lead">You can ask an AI assistant to apply for the Old Age Pension for you or someone
+in your family, and to check the status later. It follows the same rules as this website and
+the block office counter.</p>
 
-<h3>For a family member or CSC operator</h3>
-<ol>
-  <li>Add Sewa Setu to the assistant as a connector (MCP server) with this address:<br>
-    <code style="background:#f4f4f4;padding:4px 8px;display:inline-block;margin:6px 0">{{ base }}/mcp/citizen</code></li>
-  <li>The assistant opens the Sewa Setu sign-in page. Enter the applicant's mobile number and
-    the OTP sent to it, then press Allow. The assistant never sees the OTP.</li>
-  <li>Tell the assistant what you need, in your own words and language.</li>
-  <li>Keep ready: date of birth as on the age proof, village, bank account number and IFSC
-    (from the passbook), and a photo of the age proof (Aadhaar, voter card or birth
-    certificate).</li>
-  <li>The assistant reads the details and the declaration back. The applicant must say yes
-    herself before it submits.</li>
-  <li>On a shared phone or kiosk, ask the assistant to <b>sign out</b> at the end.</li>
+<p>Open in these blocks:
+{% for b in pilot %}<span class="chip">{{ b }}</span>{% endfor %}
+<br><span class="note">Other blocks: apply on this website or at the block office.</span></p>
+
+<h3>How to use it</h3>
+<ol class="steps-list">
+  <li><span class="num">1</span><div><b>Add Sewa Setu to your assistant</b> as a connector
+    (MCP server) with this address:
+    <div class="addr"><code id="citizen-addr">{{ base }}/mcp/citizen</code>
+      <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('citizen-addr').textContent);this.textContent='Copied'">Copy</button></div></div></li>
+  <li><span class="num">2</span><div><b>Sign in on the Sewa Setu page</b> that opens. Enter the
+    applicant's mobile number and the OTP sent to it, then press Allow. The assistant never sees
+    the OTP.</div></li>
+  <li><span class="num">3</span><div><b>Tell it what you need</b>, in your own words and
+    language. It asks for anything missing, one or two things at a time.</div></li>
+  <li><span class="num">4</span><div><b>Listen to the summary.</b> The assistant reads the
+    details and the declaration back. The applicant must say yes herself before it submits.</div></li>
+  <li><span class="num">5</span><div><b>Note the application number</b>, and on a shared phone or
+    kiosk ask the assistant to <b>sign out</b>.</div></li>
 </ol>
-<p class="note">One live application per mobile number. Every application appears on the status
-page and with the block officer, whichever way it was made. You can end an assistant's access
-at any time from <a href="/status">the status page</a> (Connected applications).</p>
 
-<h3>For block officers</h3>
-<p>Officers can connect an assistant at <code>{{ base }}/mcp/officer</code> and sign in with their
-departmental login. It shows the queue, checks a case and records the officer's decision,
-one case at a time, with a reason for every rejection.</p>
+<div class="ready"><b>Keep these ready</b>
+  <ul>
+    <li>date of birth exactly as on the age proof</li>
+    <li>village and block</li>
+    <li>bank account number and IFSC from the passbook (account in the applicant's own name)</li>
+    <li>a photo of the age proof: Aadhaar, voter card or birth certificate</li>
+  </ul>
+</div>
+
+<div class="cards">
+  <div class="card safe"><h4>Your data stays yours</h4>
+    One live application per mobile number. Every application shows on the
+    <a href="/status">status page</a> and with the block officer, whichever way it was made.
+    End an assistant's access any time from the status page (Connected applications).</div>
+  <div class="card"><h4>For block officers</h4>
+    Connect an assistant at <code>{{ base }}/mcp/officer</code> and sign in with your
+    departmental login. It shows your queue, checks a case and records your decision, one case
+    at a time, with a reason for every rejection.</div>
+</div>
 {% endblock %}
