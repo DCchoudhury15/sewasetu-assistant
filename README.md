@@ -5,7 +5,7 @@
 **Any AI assistant can now apply for the Purvanchal Old Age Pension, and block officers get one too.**
 
 [![Live](https://img.shields.io/badge/live-sewasetu-0b3d6e?style=for-the-badge)](https://sewasetu.172-198-163-70.sslip.io)
-[![Evals](https://img.shields.io/badge/evals-14_personas-1b6e35?style=for-the-badge)](https://sewasetu.172-198-163-70.sslip.io/eval-dashboard)
+[![Evals](https://img.shields.io/badge/evals-14%2F14_passing-1b6e35?style=for-the-badge)](https://sewasetu.172-198-163-70.sslip.io/eval-dashboard)
 [![MCP](https://img.shields.io/badge/MCP-streamable_HTTP-f7931e?style=for-the-badge)](#how-it-fits-together)
 [![OAuth](https://img.shields.io/badge/sign--in-OAuth_2.1-7b3fb0?style=for-the-badge)](#for-developers)
 
