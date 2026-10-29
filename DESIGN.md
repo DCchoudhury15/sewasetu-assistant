@@ -12,6 +12,11 @@ own OAuth (OTP for citizens, login for officers), work only in the pilot blocks
 invented people were played against them through Claude Code on a small model; the
 results and what they changed are at `/eval-dashboard`.
 
+The scheme window in `config/app.ini` closed on 31 October 2026, the same night this was
+due, while testing runs through November. The window is now a setting (`SCHEME_DEADLINE`),
+and the deployment extends it to 30 November 2026 the way a department notification would;
+the assistant enforces whatever date is set, on the portal's IST clock.
+
 ## The three decisions that mattered most
 
 **1. The assistant is another counter, not a new system.** The MCP servers have no
